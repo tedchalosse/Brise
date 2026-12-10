@@ -109,21 +109,63 @@ function selectable(c) { return !c.blocked && (c.mode === 'windows' || (c.bytes 
 function systemDrive() { return S.info ? (S.info.drives.find((d) => d.system) || null) : null; }
 function junkTotal() { return allCats().reduce((a, c) => a + (c.bytes || 0), 0); }
 
-function healthScore() {
-  let score = 100;
+// Détail de la note de santé : ce qui fait perdre des points, et comment les regagner.
+function healthDetails() {
+  const parts = [];
   const sys = systemDrive();
   if (sys) {
     const pct = sys.used / sys.size;
-    if (pct > 0.9) score -= 30; else if (pct > 0.85) score -= 20; else if (pct > 0.75) score -= 10; else if (pct > 0.6) score -= 4;
+    const steps = [[0.9, 30], [0.85, 20], [0.75, 10], [0.6, 4]];
+    const hit = steps.find(([t]) => pct > t);
+    const lost = hit ? hit[1] : 0;
+    let tip = 'Ton disque a de la marge, rien à faire.';
+    if (hit) {
+      const need = sys.used - sys.size * hit[0];
+      const next = steps[steps.indexOf(hit) + 1];
+      tip = 'Libère environ ' + fmt(need) + ' pour passer sous ' + Math.round(hit[0] * 100) + ' % et gagner ' + (lost - (next ? next[1] : 0)) + ' points.';
+    }
+    const actions = [];
+    if (hit) {
+      if (S.safety.length) actions.push({ go: 'safety', label: 'Vider la corbeille de sécurité (' + fmt(S.safety.reduce((a, b) => a + b.bytes, 0)) + ')' });
+      actions.push({ go: 'programs', label: 'Désinstaller des programmes' });
+      actions.push({ go: 'files', label: 'Voir les gros fichiers' });
+    }
+    parts.push({ title: 'Remplissage du disque ' + sys.letter + ':', detail: Math.round(pct * 100) + ' % rempli (' + fmt(sys.used) + ' sur ' + fmt(sys.size) + ')', lost, tip, actions,
+      note: hit ? 'Un nettoyage ne règle pas ça : ce sont tes programmes, tes jeux et tes fichiers.' : '' });
   }
-  const gb = junkTotal() / 1024 ** 3;
-  if (gb > 30) score -= 20; else if (gb > 15) score -= 14; else if (gb > 5) score -= 8; else if (gb > 1) score -= 3;
+  // tes vieux fichiers personnels (« À vérifier », non cochés d'office) ne font pas baisser la note
+  const junk = allCats().filter((c) => c.defaultOn).reduce((x, c) => x + (c.bytes || 0), 0);
+  const gb = junk / 1024 ** 3;
+  const jl = gb > 30 ? 20 : gb > 15 ? 14 : gb > 5 ? 8 : gb > 1 ? 3 : 0;
+  parts.push({ title: 'Fichiers inutiles', detail: fmt(junk) + ' à nettoyer', lost: jl, tip: jl ? 'Un clic sur « Nettoyer maintenant » règle ça.' : 'Parfait, ton PC est propre.', actions: jl ? [{ go: 'home', label: 'Nettoyer' }] : [] });
   if (S.startup) {
     const on = S.startup.items.filter((i) => i.enabled).length;
-    if (on > 10) score -= 10; else if (on > 6) score -= 5;
+    const heavy = S.startup.items.filter((i) => i.enabled && i.impact === 'Élevé').length;
+    const sl = on > 10 ? 10 : on > 6 ? 5 : 0;
+    const target = sl === 10 ? 10 : 6;
+    parts.push({ title: 'Programmes au démarrage', detail: plural(on, 'programme actif', 'programmes actifs') + (heavy ? ', dont ' + heavy + ' à impact élevé' : ''), lost: sl,
+      tip: sl ? 'Désactives-en ' + (on - target) + ' pour gagner 5 points (6 ou moins : aucun point perdu).' : 'Démarrage léger, rien à faire.', actions: sl ? [{ go: 'files', label: 'Gérer le démarrage' }] : [] });
   }
-  if (S.ext) score -= Math.min(12, S.ext.filter((x) => x.risk === 'high').length * 4);
-  return Math.max(30, Math.min(100, Math.round(score)));
+  if (S.ext) {
+    const high = S.ext.filter((x) => x.risk === 'high').length;
+    const el = Math.min(12, high * 4);
+    parts.push({ title: 'Extensions de navigateur', detail: high ? plural(high, 'extension à surveiller', 'extensions à surveiller') : 'Rien d\u2019inquiétant', lost: el,
+      tip: el ? 'Chaque extension « À surveiller » retirée rend 4 points.' : 'Rien à faire.', actions: el ? [{ go: 'programs', label: 'Voir les extensions' }] : [] });
+  }
+  const score = Math.max(30, Math.min(100, 100 - parts.reduce((a, p) => a + p.lost, 0)));
+  return { score, parts };
+}
+
+function healthScore() { return healthDetails().score; }
+
+function showHealth() {
+  const { score, parts } = healthDetails();
+  const rows = parts.map((p) => `<div style="display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid var(--line)">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline"><strong>${esc(p.title)}</strong><span class="tag ${p.lost ? (p.lost >= 10 ? 't-bad' : 't-warn') : 't-ok'}">${p.lost ? '−' + p.lost + ' points' : 'OK'}</span></div>
+    <div class="sub">${esc(p.detail)}</div>
+    <div style="font-size:14px">${esc(p.tip)}</div>${p.note ? `<div class="sub">${esc(p.note)}</div>` : ''}
+    ${p.actions.length ? `<div class="actions" style="justify-content:flex-start">${p.actions.map((a) => `<button type="button" class="btn btn-sm btn-line" data-health-go="${a.go}">${esc(a.label)}</button>`).join('')}</div>` : ''}</div>`).join('');
+  modal(`<h2>Pourquoi ${score} sur 100 ?</h2><p class="sub" style="margin:0">On part de 100 et on enlève des points pour ce qui encombre ou ralentit ton PC.</p>${rows}<div class="actions"><button type="button" class="btn btn-dark" data-act="modal-close">Fermer</button></div>`);
 }
 
 // ---------- Chargement ----------
@@ -191,7 +233,7 @@ function renderSide() {
   $('#version').textContent = S.version ? 'Version ' + S.version : 'Nettoyeur de PC';
   $('#nav').innerHTML = NAV.map((n) => `<button type="button" data-go="${n.id}" ${S.page === n.id ? 'aria-current="page"' : ''}>${svg(n.icon)}${esc(n.label)}</button>`).join('');
   const score = healthScore();
-  $('#healthMini').innerHTML = `<div class="row"><strong>Santé du PC</strong><span class="val">${score}</span></div><div class="bar"><span style="width:${score}%"></span></div><div class="sub">${score >= 85 ? 'Très bien, rien d\u2019urgent.' : score >= 65 ? 'Quelques choses à améliorer.' : 'Ton PC a besoin d\u2019un bon nettoyage.'}</div>`;
+  $('#healthMini').innerHTML = `<div class="row"><strong>Santé du PC</strong><span class="val">${score}</span></div><div class="bar"><span style="width:${score}%"></span></div><div class="sub">${score >= 85 ? 'Très bien, rien d\u2019urgent.' : score >= 65 ? 'Quelques choses à améliorer.' : 'Plusieurs choses à améliorer.'}</div><button type="button" class="tip-link" style="align-self:flex-start" data-act="health">Pourquoi ${score} ?</button>`;
   const total = S.safety.reduce((a, b) => a + b.bytes, 0);
   $('#safetyMini').innerHTML = `<strong>Corbeille de sécurité</strong>${S.safety.length ? fmt(total) + ' mis de côté, annulable 7 jours' : 'Tout ce que tu nettoies peut être annulé pendant 7 jours.'}`;
 }
@@ -244,12 +286,14 @@ function renderHome() {
   }
 
   h += `<section class="hero verre" aria-label="Résumé">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:8px;flex:none">
   <svg role="img" aria-label="Santé du PC : ${score} sur 100" width="168" height="168" viewBox="0 0 168 168" style="flex:none">
   <defs><linearGradient id="anneau" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2FD3A7"/><stop offset="1" stop-color="#3BA7F0"/></linearGradient></defs>
   <circle cx="84" cy="84" r="70" fill="none" stroke="rgba(19,32,42,0.08)" stroke-width="16"/>
   <circle cx="84" cy="84" r="70" fill="none" stroke="url(#anneau)" stroke-width="16" stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="${ringOffset}" transform="rotate(-90 84 84)"/>
   <text x="84" y="86" text-anchor="middle" fill="#13202A" font-family="Segoe UI, sans-serif" font-size="40" font-weight="700">${score}</text>
   <text x="84" y="110" text-anchor="middle" fill="#56687A" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600">santé sur 100</text></svg>
+  <button type="button" class="btn btn-sm btn-line" data-act="health">Pourquoi ${score} ?</button></div>
   <div class="hero-mid"><div style="font-size:14px;color:var(--ink-2);font-weight:600">Espace à libérer · ${esc(scopeLabel)}</div>
   <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><span class="big-num">${fmt(total)}</span><span style="font-size:14px;color:var(--ink-2)">${size ? fmt(used) + ' utilisés sur ' + fmt(size) : ''}${unknown ? ' · + ce que Windows calculera' : ''}</span></div>
   <div class="split" role="img" aria-label="Répartition de l\u2019espace à libérer">${segs.map((g) => `<span style="width:${total ? (g.bytes / total * 100).toFixed(2) : 0}%;background:${g.color}"></span>`).join('')}</div>
@@ -572,6 +616,8 @@ document.addEventListener('click', async (e) => {
   if (mf) { S.msfsFilter = mf.dataset.msfsFilter; render(); return; }
   const pf = e.target.closest('[data-prog-filter]');
   if (pf) { S.progFilter = pf.dataset.progFilter; render(); return; }
+  const hg = e.target.closest('[data-health-go]');
+  if (hg) { closeModal(); S.page = hg.dataset.healthGo; render(); $('#main').scrollTop = 0; if (S.page === 'safety') refreshSide(); return; }
   if (e.target.id === 'modal') { closeModal(); return; }
   const t = e.target.closest('[data-act]');
   if (!t) return;
@@ -662,6 +708,7 @@ document.addEventListener('click', async (e) => {
     }
     case 'ext-open': api.extOpen(t.dataset.browser, t.dataset.id); break;
     case 'journal': api.openJournal(); break;
+    case 'health': showHealth(); break;
     default: break;
   }
 });

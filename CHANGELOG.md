@@ -1,5 +1,13 @@
 # Nouveautés de Brise
 
+## 1.0.2
+
+**Ajouté**
+- « Pourquoi … ? » sous la note de santé : le détail des points perdus (disque plein, fichiers inutiles, démarrage, extensions), ce qu'il faut faire pour les regagner, et un bouton vers la bonne page.
+
+**Corrigé**
+- Tes vieux fichiers de Téléchargements (non cochés d'office) ne font plus baisser la note de santé.
+
 ## 1.0.1
 
 **Corrigé**
