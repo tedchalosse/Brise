@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('brise', {
   settings: call('settings:get'),
   setAuto: call('settings:auto'),
   history: call('history:get'),
+  openJournal: call('journal:open'),
   onUpdateReady: on('update:ready'),
   installUpdate: call('update:install'),
 });

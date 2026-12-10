@@ -1,7 +1,7 @@
 {
   "name": "brise",
   "productName": "Brise",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Brise : le nettoyeur de PC, avec module Microsoft Flight Simulator 2024",
   "main": "src/main/main.js",
   "author": "Brise",

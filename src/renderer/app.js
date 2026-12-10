@@ -76,7 +76,7 @@ const COLORS = {
   teal: ['#2FD3A7', '#DDF4EC', '#0B7A61'], blue: ['#3BA7F0', '#E1EEFB', '#1F6FB8'], violet: ['#8B7CF6', '#ECE9FE', '#5B46D6'],
   amber: ['#F5A524', '#FDF0D5', '#8A5A00'], pink: ['#EC6FA6', '#FCE6F0', '#A8326B'],
 };
-const SHORT = { temp: 'Temporaires', browsers: 'Navigateurs', msfs: 'Caches MSFS', winold: 'Ancien Windows', updates: 'Mises à jour', restore: 'Restauration', drivers: 'Pilotes', thumbs: 'Miniatures', errors: 'Rapports d\u2019erreur', downloads: 'Téléchargements', bin: 'Corbeilles', steam: 'Steam' };
+const SHORT = { temp: 'Temporaires', browsers: 'Navigateurs', msfs: 'Shaders', winold: 'Ancien Windows', updates: 'Mises à jour', restore: 'Restauration', drivers: 'Pilotes', thumbs: 'Miniatures', errors: 'Rapports d\u2019erreur', downloads: 'Téléchargements', bin: 'Corbeilles', steam: 'Steam' };
 function svg(name, stroke = 'currentColor', size = 20, width = 2) {
   return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name] || ''}"/></svg>`;
 }
@@ -261,13 +261,12 @@ function renderHome() {
 
   // tuiles
   const startOn = S.startup ? S.startup.items.filter((i) => i.enabled).length : null;
-  const msfsCat = allCats().find((c) => c.key === 'msfs');
   const progBytes = S.programs ? S.programs.filter((p) => !p.protected).reduce((a, p) => a + (p.size || 0), 0) : null;
   const safetyBytes = S.safety.reduce((a, b) => a + b.bytes, 0);
   const tiles = [
     { label: 'Fichiers inutiles', value: fmt(allJunk), sub: 'sur les disques analysés', icon: 'bin', c: 'teal', go: 'home' },
     { label: 'Démarrage du PC', value: startOn == null ? '…' : plural(startOn, 'programme', 'programmes'), sub: S.startup && S.startup.bootSeconds ? 'démarrage en ' + S.startup.bootSeconds + ' s' : 'lancés avec Windows', icon: 'power', c: 'blue', go: 'files' },
-    { label: 'Caches MSFS', value: msfsCat ? fmt(msfsCat.bytes) : (S.msfs && !S.msfs.found ? '—' : '…'), sub: S.msfs && S.msfs.found ? plural(S.msfs.mods.filter((m) => m.broken || m.duplicate).length, 'mod à regarder', 'mods à regarder') : 'simulateur', icon: 'plane', c: 'violet', go: 'msfs' },
+    { label: 'Caches MSFS', value: S.msfs && S.msfs.found ? fmt(S.msfs.rolling.bytes + S.msfs.shaders.bytes) : (S.msfs ? '—' : '…'), sub: S.msfs && S.msfs.found ? plural(S.msfs.mods.filter((m) => m.broken || m.duplicate).length, 'mod à regarder', 'mods à regarder') : 'simulateur', icon: 'plane', c: 'violet', go: 'msfs' },
     { label: 'Programmes', value: S.programs ? plural(S.programs.length, 'installé', 'installés') : '…', sub: progBytes != null ? fmt(progBytes) + ' au total' : '', icon: 'apps', c: 'pink', go: 'programs' },
     { label: 'Corbeille de sécurité', value: fmt(safetyBytes), sub: S.safety.length ? 'annulable 7 jours' : 'vide', icon: 'shield', c: 'amber', go: 'safety' },
   ];
@@ -326,7 +325,10 @@ function resultBanner(r) {
   let extra = '';
   if (r.skipped) extra += ` <span class="sub">${plural(r.skipped, 'élément utilisé par un programme a été laissé', 'éléments utilisés par des programmes ont été laissés')}.</span>`;
   if (r.windowsRefused) extra += ' <span class="sub">Les éléments système n\u2019ont pas été nettoyés : l\u2019autorisation a été refusée.</span>';
-  return `<div class="banner banner-ok" role="status"><span style="display:flex;align-items:center;gap:10px;font-weight:600">${svg('check', '#0B7A61', 22, 2.4)}<span>${esc(text)}.${extra}</span></span>${r.safetyBatch ? `<button type="button" class="btn btn-sm" style="border:1px solid #0B7A61;color:#0B7A61" data-act="undo" data-batch="${esc(r.safetyBatch)}">Annuler</button>` : ''}</div>`;
+  let h = `<div class="banner banner-ok" role="status" style="flex-direction:column;align-items:stretch"><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px"><span style="display:flex;align-items:center;gap:10px;font-weight:600">${svg('check', '#0B7A61', 22, 2.4)}<span>${esc(text)}.${extra}</span></span>${r.safetyBatch ? `<span class="actions"><button type="button" class="btn btn-sm" style="border:1px solid #0B7A61;color:#0B7A61" data-act="undo" data-batch="${esc(r.safetyBatch)}">Annuler</button><button type="button" class="btn btn-sm btn-dark" data-act="purge" data-batch="${esc(r.safetyBatch)}">Libérer la place maintenant</button></span>` : ''}</div>`;
+  if (r.safetyBytes) h += `<div class="sub">Ce qui est dans la corbeille de sécurité occupe encore ton disque pendant 7 jours (pour pouvoir annuler). « Libérer la place maintenant » l\u2019efface tout de suite.</div>`;
+  if (r.problems && r.problems.length) h += `<div style="font-size:13px;color:var(--amber-ink)"><strong>Pas pu être nettoyé :</strong> ${r.problems.map((p) => esc(p.title) + ' (' + fmt(p.bytes) + ', ' + esc(p.reason) + ')').join(' · ')}. <button type="button" class="tip-link" data-act="journal">Voir le journal</button></div>`;
+  return h + '</div>';
 }
 
 function historyCard() {
@@ -374,7 +376,7 @@ function renderMsfs() {
   h += `<div class="sub">${m.installs.map((i) => esc(i.kind) + (i.packagesPath ? ' · paquets dans ' + esc(i.packagesPath) : '')).join('<br>')}</div>`;
   const card = (title, bytes, text, part, label) => `<section class="verre card card-pad" style="display:flex;flex-direction:column;gap:12px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><h2>${title}</h2><span style="font:700 22px var(--display)">${fmt(bytes)}</span></div><p style="margin:0;color:var(--ink-2);font-size:14px">${text}</p><button type="button" class="btn btn-main" style="align-self:flex-start" data-act="msfs-clear" data-part="${part}" ${m.running || !bytes || S.msfsBusy ? 'disabled' : ''}>${S.msfsBusy === part ? 'En cours…' : label}</button></section>`;
   h += `<div class="grid2">${card('Caches de shaders', m.shaders.bytes, 'Shaders du simulateur et de la carte graphique. À vider après une mise à jour du simu ou des pilotes : ça règle souvent les saccades. Le premier vol suivant chargera un peu plus longtemps.', 'shaders', 'Vider les caches de shaders')}
-  ${card('Rolling cache', m.rolling.bytes, 'Garde en mémoire le décor des zones survolées. À vider si tu vois des textures bizarres ou des bâtiments qui clignotent.', 'rolling', 'Vider le rolling cache')}</div>`;
+  ${card('Rolling cache', m.rolling.bytes, 'Garde en mémoire le décor des zones survolées. À vider seulement si tu vois des textures bizarres ou des bâtiments qui clignotent. Attention : ça ne libère pas de place, le simulateur le recrée à la taille choisie dans ses options (Général › Données).', 'rolling', 'Vider le rolling cache')}</div>`;
   const issues = m.mods.filter((x) => !x.parked && (x.broken || x.duplicate));
   const parked = m.mods.filter((x) => x.parked);
   const active = m.mods.filter((x) => !x.parked);
@@ -497,6 +499,7 @@ function renderSafety() {
   <section class="hero verre"><div style="width:72px;height:72px;border-radius:20px;background:linear-gradient(135deg,#FDF0D5,#DDF4EC);display:flex;align-items:center;justify-content:center;flex:none">${svg('shield', '#8A5A00', 34, 1.8)}</div>
   <div class="hero-mid"><div style="font-size:14px;color:var(--ink-2);font-weight:600">Mis de côté en ce moment</div><span class="big-num">${fmt(total)}</span></div>
   <div style="flex:0 1 320px;font-size:13px;color:var(--ink-2);background:rgba(255,255,255,0.7);border-radius:14px;padding:14px 16px">Chaque nettoyage est gardé 7 jours sur son propre disque, puis effacé tout seul. Tu peux tout remettre en place avant.</div></section>
+  <div class="actions"><button type="button" class="btn verre" data-act="journal">Ouvrir le journal de Brise</button></div>
   <section class="verre card"><div class="rows">`;
   if (!S.safety.length) h += '<div class="empty">Rien dans la corbeille de sécurité.</div>';
   for (const b of S.safety) {
@@ -583,7 +586,14 @@ document.addEventListener('click', async (e) => {
     case 'purge':
       modal(`<h2>Effacer pour de bon ?</h2><p style="margin:0">Ces fichiers seront supprimés définitivement. Tu ne pourras plus les remettre.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Garder</button><button type="button" class="btn btn-danger" data-act="purge-go" data-batch="${esc(t.dataset.batch)}">Effacer</button></div>`);
       break;
-    case 'purge-go': closeModal(); await api.safetyPurge(t.dataset.batch); toast('Effacé.'); refreshSide(); break;
+    case 'purge-go': {
+      closeModal();
+      const r = await api.safetyPurge(t.dataset.batch);
+      toast(fmt(r.freed || 0) + ' libérés pour de bon.');
+      if (S.result && S.result.safetyBatch === t.dataset.batch) S.result = null;
+      S.info = await api.systemInfo(true);
+      refreshSide(); break;
+    }
     case 'preview': {
       const c = allCats().find((x) => x.id === t.dataset.cat);
       if (c && c.preview) modal(`<h2>${esc(c.title)}</h2><p class="sub" style="margin:0">Les plus gros d\u2019abord. Ils iront dans la corbeille de sécurité (annulable 7 jours).</p><ul>${c.preview.map((f) => `<li><span class="mono">${esc(f.path.split('\\').pop())}</span> · ${fmt(f.size)}</li>`).join('')}</ul><div class="actions"><button type="button" class="btn btn-dark" data-act="modal-close">Fermer</button></div>`);
@@ -600,7 +610,7 @@ document.addEventListener('click', async (e) => {
       S.msfsBusy = t.dataset.part; render();
       const r = await api.msfsClear(t.dataset.part);
       S.msfsBusy = '';
-      toast(r && r.bytes ? fmt(r.bytes) + ' mis dans la corbeille de sécurité.' : 'Rien n\u2019a pu être vidé (le simulateur est-il ouvert ?).');
+      toast(r && r.bytes ? fmt(r.bytes) + ' mis dans la corbeille de sécurité.' : 'Rien n\u2019a pu être vidé' + (r && r.reason ? ' : ' + r.reason : '') + '. Détails dans le journal (Corbeille de sécurité).');
       refreshSide(); loadMsfs(); break;
     }
     case 'msfs-mod': {
@@ -651,6 +661,7 @@ document.addEventListener('click', async (e) => {
       S.programs = await api.programsList(); render(); break;
     }
     case 'ext-open': api.extOpen(t.dataset.browser, t.dataset.id); break;
+    case 'journal': api.openJournal(); break;
     default: break;
   }
 });

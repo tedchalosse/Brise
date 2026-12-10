@@ -13,6 +13,7 @@ const extensions = require('./extensions');
 const files = require('./files');
 const store = require('./store');
 const schedule = require('./schedule');
+const journal = require('./journal');
 
 const AUTO = process.argv.includes('--auto');
 let win = null;
@@ -53,12 +54,18 @@ async function scanDrive(letter) {
 // Nettoie les catégories choisies. Retourne ce qui a été fait, par type.
 async function clean(ids, { silent = false } = {}) {
   const cats = ids.map((id) => lastCats.get(id)).filter(Boolean);
-  const result = { safetyBytes: 0, safetyBatch: null, skipped: 0, binBytes: 0, windowsFreed: 0, windowsRefused: false };
+  const result = { safetyBytes: 0, safetyBatch: null, skipped: 0, binBytes: 0, windowsFreed: 0, windowsRefused: false, problems: [] };
+  journal.log('Nettoyage demandé :', cats.map((c) => c.id + ' (' + (c.bytes == null ? '?' : Math.round(c.bytes / 1048576) + ' Mo') + ')').join(', ') || 'rien');
   const progress = (step) => { if (!silent) send('clean:progress', step); };
 
   // 1. Corbeille de sécurité
   const toMove = [];
-  for (const c of cats.filter((x) => x.mode === 'securite' && !x.blocked)) toMove.push(...cleaners.validTargets(c));
+  for (const c of cats.filter((x) => x.mode === 'securite' && !x.blocked)) {
+    const ok = cleaners.validTargets(c);
+    if (ok.length < c.targets.length) journal.log('  ', c.id, ':', c.targets.length - ok.length, 'chemin(s) refusé(s) par le garde-fou');
+    if (!ok.length && c.bytes) journal.log('  ', c.id, ': aucun fichier à déplacer (cibles :', c.targets.length, ', dossiers :', c.roots.join(' | '), ')');
+    toMove.push(...ok.map((t) => ({ path: t.path, size: t.size, cat: c.id })));
+  }
   if (toMove.length) {
     progress({ text: 'Mise en sécurité des fichiers…' });
     const label = 'Nettoyage du ' + new Date().toLocaleDateString('fr-FR') + ' à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -66,12 +73,17 @@ async function clean(ids, { silent = false } = {}) {
     result.safetyBytes = r.bytes;
     result.safetyBatch = r.moved ? r.id : null;
     result.skipped = r.skipped;
+    for (const c of cats) {
+      const pc = r.perCat[c.id];
+      if (pc && pc.skipped) result.problems.push({ title: c.title, bytes: pc.skippedBytes, count: pc.skipped, reason: Object.keys(pc.reasons).sort((a, b) => pc.reasons[b] - pc.reasons[a])[0] || '' });
+    }
   }
 
   // 2. Corbeilles de Windows
   for (const c of cats.filter((x) => x.mode === 'corbeille')) {
     progress({ text: 'Vidage de la corbeille ' + c.drive + ':…' });
     const r = await ps.run('Clear-RecycleBin -DriveLetter ' + c.drive + ' -Force -ErrorAction SilentlyContinue');
+    journal.log('  Corbeille', c.drive + ':', r.code === 0 ? 'vidée' : 'erreur ' + r.err.slice(0, 200));
     if (r.code === 0) result.binBytes += c.bytes || 0;
   }
 
@@ -80,6 +92,7 @@ async function clean(ids, { silent = false } = {}) {
   if (winKeys.length && !silent) {
     progress({ text: 'Windows nettoie les fichiers système (accepte la demande d’autorisation)…' });
     const r = await cleaners.runWindowsTools(winKeys, P.systemDrive);
+    journal.log('  Outils Windows (' + winKeys.join(', ') + ') :', r);
     if (r && r.refused) result.windowsRefused = true;
     else if (r && r.freed > 0) result.windowsFreed = r.freed;
   }
@@ -153,7 +166,9 @@ function registerIpc() {
     const ok = t.targets.filter((x) => t.roots.some((r) => require('./fsutil').isInside(x.path, r)));
     if (!ok.length) return { bytes: 0 };
     const r = await quarantine.putAway(ok, part === 'rolling' ? 'Rolling cache MSFS' : 'Caches de shaders');
-    store.addHistory(r.bytes, 'msfs');
+    if (part !== 'rolling') store.addHistory(r.bytes, 'msfs');
+    const pc = r.perCat[''];
+    r.reason = pc && pc.skipped ? Object.keys(pc.reasons)[0] : '';
     return r;
   });
   ipcMain.handle('msfs:mod', (e, name, park) => msfs.moveMod(String(name), !!park));
@@ -198,6 +213,7 @@ function registerIpc() {
     return store.getSettings();
   });
   ipcMain.handle('history:get', () => store.getHistory());
+  ipcMain.handle('journal:open', () => shell.openPath(journal.file()));
 }
 
 app.whenReady().then(async () => {

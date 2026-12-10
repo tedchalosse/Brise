@@ -87,13 +87,14 @@ async function shaders(list) {
   return { targets, roots, bytes: targets.reduce((a, t) => a + t.size, 0) };
 }
 
+// Pour l'accueil : seulement les caches de shaders. Le rolling cache n'y est pas, car le simulateur
+// le recrée à la taille choisie dans ses options : le vider ne rend pas de place.
 async function cacheTargets(running) {
   const list = await installs();
   if (!list.length) return { found: false, bytes: 0, targets: [], roots: [] };
-  const r = await rolling(list);
   const s = await shaders(list);
   const run = isRunning(running);
-  return { found: true, running: run, bytes: r.bytes + s.bytes, targets: run ? [] : [...r.targets, ...s.targets], roots: [...r.roots, ...s.roots] };
+  return { found: true, running: run, bytes: s.bytes, targets: run ? [] : s.targets, roots: s.roots };
 }
 
 function versionValue(v) {

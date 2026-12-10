@@ -175,3 +175,4 @@ td { padding: 10px 22px; border-top: 1px solid rgba(19, 32, 42, 0.06); vertical-
   .side { width: auto; }
   .main { padding: 20px 16px 40px; }
 }
+.tip-link { background: none; border: none; padding: 0; color: var(--blue-ink); font-weight: 600; text-decoration: underline; cursor: pointer; font-size: 13px; }

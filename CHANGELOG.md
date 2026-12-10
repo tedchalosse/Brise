@@ -1,5 +1,17 @@
 # Nouveautés de Brise
 
+## 1.0.1
+
+**Corrigé**
+- « Nettoyer maintenant » : quand un fichier ne peut pas être mis en sécurité, Brise le dit maintenant (quoi, combien, pourquoi) au lieu de ne rien afficher.
+- Le rolling cache de MSFS n'est plus compté dans l'espace à libérer : le simulateur le recrée à la même taille, le vider ne rend pas de place. Il reste dans le module MSFS pour corriger les bugs d'affichage.
+- « Anciennes mises à jour Windows » : le dossier des mises à jour déjà installées est maintenant vraiment vidé (avant, seul le Nettoyage de disque de Windows passait, et le chiffre ne baissait pas).
+- Si la corbeille de sécurité ne peut pas être créée à la racine d'un disque, Brise utilise un dossier « Brise-Securite » à côté des fichiers.
+
+**Ajouté**
+- Bouton « Libérer la place maintenant » après un nettoyage (sinon la place revient au bout de 7 jours).
+- Journal de Brise (bouton dans Corbeille de sécurité) pour comprendre ce qui n'a pas marché.
+
 ## 1.0.0
 
 Première version.

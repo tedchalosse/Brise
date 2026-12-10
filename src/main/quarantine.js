@@ -6,6 +6,7 @@ const fsp = require('fs/promises');
 const path = require('path');
 const P = require('./paths');
 const { exists, moveSameDrive, removeTree, readJsonSync, writeJsonSync, driveOf } = require('./fsutil');
+const { log } = require('./journal');
 
 const KEEP_DAYS = 7;
 const DAY = 24 * 3600 * 1000;
@@ -23,32 +24,71 @@ function newBatchId() {
 async function hideFolder(dir) {
   if (process.platform !== 'win32') return;
   const { spawn } = require('child_process');
-  try { spawn('attrib', ['+h', dir], { windowsHide: true }); } catch (e) { /* pas grave */ }
+  try { spawn('attrib.exe', ['+h', dir], { windowsHide: true }).on('error', () => {}); } catch (e) { /* pas grave */ }
+}
+
+const REASONS = {
+  EBUSY: 'fichier utilisé par un programme',
+  EPERM: 'fichier utilisé ou protégé par Windows',
+  EACCES: 'accès refusé',
+  ENOENT: 'fichier déjà disparu',
+  EXDEV: 'pas sur le même disque',
+};
+
+// Prépare un dossier de mise de côté sur le même disque que le fichier.
+// D'abord la corbeille de sécurité habituelle, sinon un dossier « Brise-Securite » à côté du fichier.
+async function prepareRoot(drive, filePath, cache) {
+  const main = P.safetyRoot(drive);
+  if (!cache.has(main)) {
+    try { await fsp.mkdir(main, { recursive: true }); await hideFolder(main); cache.set(main, true); } catch (e) {
+      cache.set(main, false);
+      log('Corbeille de sécurité impossible à créer :', main, e.code || e.message);
+    }
+  }
+  if (cache.get(main)) return main;
+  const local = path.join(path.dirname(filePath), 'Brise-Securite');
+  if (!cache.has(local)) {
+    try { await fsp.mkdir(local, { recursive: true }); await hideFolder(local); cache.set(local, true); } catch (e) { cache.set(local, false); }
+  }
+  return cache.get(local) ? local : main;
 }
 
 // Met une liste de chemins (fichiers ou dossiers) dans la corbeille de sécurité.
 // Chaque chemin doit avoir été validé par l'appelant (dans un dossier autorisé).
+// t.cat (facultatif) permet de rendre un bilan par catégorie.
 async function putAway(targets, label, onProgress) {
   const id = newBatchId();
   const batch = { id, label, date: Date.now(), entries: [], bytes: 0, skipped: 0 };
+  const perCat = {};
+  const roots = new Map();
   let n = 0;
-  const preparedRoots = new Set();
+  log('Mise en sécurité :', label, '-', targets.length, 'élément(s)');
   for (const t of targets) {
     n++;
+    const key = t.cat || '';
+    if (!perCat[key]) perCat[key] = { moved: 0, bytes: 0, skipped: 0, skippedBytes: 0, reasons: {} };
+    const pc = perCat[key];
     const drive = driveOf(t.path);
-    if (!drive) { batch.skipped++; continue; }
-    const root = P.safetyRoot(drive);
-    if (!preparedRoots.has(root)) {
-      try { await fsp.mkdir(root, { recursive: true }); await hideFolder(root); } catch (e) { /* on essaie quand même */ }
-      preparedRoots.add(root);
+    let error = null;
+    if (!drive) error = { code: 'EXDEV' };
+    else {
+      const root = await prepareRoot(drive, t.path, roots);
+      const stored = path.join(root, id, String(n) + '_' + path.basename(t.path).slice(0, 80));
+      try {
+        await moveSameDrive(t.path, stored);
+        batch.entries.push({ orig: t.path, stored, size: t.size || 0 });
+        batch.bytes += t.size || 0;
+        pc.moved++;
+        pc.bytes += t.size || 0;
+      } catch (e) { error = e; }
     }
-    const stored = path.join(root, id, String(n) + '_' + path.basename(t.path).slice(0, 80));
-    try {
-      await moveSameDrive(t.path, stored);
-      batch.entries.push({ orig: t.path, stored, size: t.size || 0 });
-      batch.bytes += t.size || 0;
-    } catch (e) {
-      batch.skipped++; // fichier utilisé ou protégé : on n'insiste pas
+    if (error) {
+      batch.skipped++;
+      pc.skipped++;
+      pc.skippedBytes += t.size || 0;
+      const reason = REASONS[error.code] || 'erreur ' + (error.code || '');
+      pc.reasons[reason] = (pc.reasons[reason] || 0) + 1;
+      if ((t.size || 0) > 50 * 1024 * 1024 || pc.skipped <= 5) log('  Pas déplacé :', t.path, '-', reason, error.message ? '(' + error.message + ')' : '');
     }
     if (onProgress && n % 50 === 0) onProgress(n, targets.length);
   }
@@ -57,7 +97,8 @@ async function putAway(targets, label, onProgress) {
     idx.batches.unshift(batch);
     save(idx);
   }
-  return { id, moved: batch.entries.length, bytes: batch.bytes, skipped: batch.skipped };
+  log('  Bilan :', batch.entries.length, 'déplacé(s),', batch.skipped, 'laissé(s),', Math.round(batch.bytes / 1048576), 'Mo');
+  return { id, moved: batch.entries.length, bytes: batch.bytes, skipped: batch.skipped, perCat };
 }
 
 async function restore(batchId) {

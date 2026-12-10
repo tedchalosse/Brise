@@ -131,8 +131,8 @@ async function scanSystem(ctx) {
     const m = await msfs.cacheTargets(running);
     if (m.found) {
       list.push(item(D, 'msfs', {
-        title: 'Caches MSFS 2024', icon: 'plane', color: 'violet', safe: false, tag: 'Simu fermé',
-        desc: 'Rolling cache et caches de shaders, détail dans le module MSFS',
+        title: 'Caches de shaders (MSFS et carte graphique)', icon: 'plane', color: 'violet', safe: false, tag: 'Simu fermé',
+        desc: 'Se recréent au besoin. Le rolling cache est dans le module MSFS',
         bytes: m.bytes, count: m.targets.length, targets: m.targets, roots: m.roots,
         blocked: m.running ? 'Ferme le simulateur pour vider ses caches' : '',
       }));
@@ -283,6 +283,7 @@ async function runWindowsTools(keys, drive) {
   const flags = [];
   for (const k of keys) if (WINDOWS_FLAGS[k]) flags.push(...WINDOWS_FLAGS[k]);
   const doRestore = keys.includes('restore');
+  const doUpdates = keys.includes('updates');
   const flagList = flags.map((f) => ps.q(f)).join(',');
   const script =
     "$base='HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VolumeCaches';" +
@@ -291,6 +292,12 @@ async function runWindowsTools(keys, drive) {
     'Get-ChildItem $base | ForEach-Object { Remove-ItemProperty -Path $_.PSPath -Name StateFlags0777 -ErrorAction SilentlyContinue };' +
     '$n=0; foreach($f in $flags){ if(Test-Path (Join-Path $base $f)){ Set-ItemProperty -Path (Join-Path $base $f) -Name StateFlags0777 -Value 2 -Type DWord; $n++ } };' +
     "if($n -gt 0){ Start-Process cleanmgr.exe -ArgumentList '/sagerun:777' -Wait -WindowStyle Hidden };" +
+    // Fichiers de mises à jour déjà installées : méthode habituelle de Microsoft (service arrêté, dossier Download vidé, service relancé)
+    (doUpdates
+      ? "Stop-Service wuauserv,bits -Force -ErrorAction SilentlyContinue;" +
+        "Get-ChildItem -LiteralPath (Join-Path $env:windir 'SoftwareDistribution\\Download') -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue;" +
+        'Start-Service bits,wuauserv -ErrorAction SilentlyContinue;'
+      : '') +
     'Get-ChildItem $base | ForEach-Object { Remove-ItemProperty -Path $_.PSPath -Name StateFlags0777 -ErrorAction SilentlyContinue };' +
     (doRestore
       ? "$v=(Get-CimInstance Win32_Volume -Filter \"DriveLetter='" + drive + ":'\").DeviceID;" +
