@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brise</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <nav class="side" aria-label="Menu principal">
+    <div class="brand">
+      <div class="logo"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#06201A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10a3 3 0 1 0-3-3"/><path d="M3 12h15a3 3 0 1 1-3 3"/><path d="M3 16h7"/></svg></div>
+      <div><div class="brand-name">Brise</div><div class="brand-sub" id="version">Nettoyeur de PC</div></div>
+    </div>
+    <div class="nav" id="nav"></div>
+    <div class="side-foot">
+      <div class="health-mini" id="healthMini"></div>
+      <button type="button" class="safety-mini" data-go="safety" id="safetyMini"></button>
+    </div>
+  </nav>
+  <main class="main fond" id="main" tabindex="-1"></main>
+</div>
+<div class="modal-back" id="modal" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
