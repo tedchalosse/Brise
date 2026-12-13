@@ -1,5 +1,5 @@
 'use strict';
-// Extensions des navigateurs Chrome, Edge et Brave. Brise ne les supprime pas lui-même :
+// Extensions des navigateurs Chrome, Edge et Brave. Breathe ne les supprime pas lui-même :
 // il ouvre la bonne page du navigateur, qui est le seul endroit fiable pour les retirer.
 const fsp = require('fs/promises');
 const path = require('path');

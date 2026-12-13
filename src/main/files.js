@@ -7,7 +7,7 @@ const P = require('./paths');
 const { walk } = require('./fsutil');
 
 const SKIP_DIRS = new Set(['windows', 'program files', 'program files (x86)', 'programdata', '$recycle.bin', 'system volume information',
-  'steamlibrary', 'steamapps', 'xboxgames', 'windowsapps', 'wpsystem', 'brise-securite', 'community', 'community_desactive', 'official',
+  'steamlibrary', 'steamapps', 'xboxgames', 'windowsapps', 'wpsystem', 'brise-securite', 'breathe-securite', 'community', 'community_desactive', 'official',
   'onestore', 'node_modules', '.git', 'appdata', 'recovery', '$windows.~bt', '$windows.~ws', 'windows.old', 'msocache', 'config.msi']);
 const SYSTEM_FILES = /^(pagefile|hiberfil|swapfile)\.sys$/i;
 const BIG = 500 * 1024 * 1024;

@@ -1,5 +1,5 @@
 'use strict';
-/* Interface de Brise */
+/* Interface de Breathe */
 const api = window.brise;
 
 // ---------- État ----------
@@ -200,7 +200,7 @@ async function refreshSide() {
 async function init() {
   const info = await api.appInfo();
   S.version = info.version;
-  if (!info.windows) toast('Brise fonctionne sous Windows : ici, rien ne sera trouvé.');
+  if (!info.windows) toast('Breathe fonctionne sous Windows : ici, rien ne sera trouvé.');
   S.settings = await api.settings();
   api.onCleanProgress((p) => { S.cleaning = p.text; render(); });
   api.onFilesProgress((p) => { S.filesProgress = p.phase === 'Comparaison' ? 'Comparaison des fichiers… ' + plural(p.groups, 'doublon trouvé', 'doublons trouvés') : 'Lecture… ' + plural(p.scanned, 'fichier', 'fichiers') + ' · ' + (p.dir || ''); render(); });
@@ -240,7 +240,7 @@ function renderSide() {
 
 function updateBanner() {
   if (!S.update) return '';
-  return `<div class="banner banner-ok"><span><strong>Une nouvelle version de Brise est prête</strong> (${esc(S.update.version)}).</span><button type="button" class="btn btn-dark btn-sm" data-act="install-update">Redémarrer pour l\u2019installer</button></div>`;
+  return `<div class="banner banner-ok"><span><strong>Une nouvelle version de Breathe est prête</strong> (${esc(S.update.version)}).</span><button type="button" class="btn btn-dark btn-sm" data-act="install-update">Redémarrer pour l\u2019installer</button></div>`;
 }
 
 // ---------- Page Accueil ----------
@@ -469,7 +469,7 @@ function renderFiles() {
 
   const F = S.files;
   if (F) {
-    if (F.partial) h += '<div class="banner banner-warn"><span>Analyse partielle : il y avait beaucoup de fichiers, Brise s\u2019est arrêté avant la fin pour ne pas y passer la nuit.</span></div>';
+    if (F.partial) h += '<div class="banner banner-warn"><span>Analyse partielle : il y avait beaucoup de fichiers, Breathe s\u2019est arrêté avant la fin pour ne pas y passer la nuit.</span></div>';
     h += `<div class="grid2"><section class="verre card" aria-label="Les plus gros fichiers"><div class="card-head"><div><h2>Les plus gros fichiers</h2><div class="sub">Plus de 500 Mo · rien n\u2019est coché d\u2019office</div></div></div><div class="rows">`;
     if (!F.bigFiles.length) h += '<div class="empty">Aucun fichier de plus de 500 Mo.</div>';
     for (const f of F.bigFiles) {
@@ -499,7 +499,7 @@ function renderPrograms() {
   const total = removable.reduce((a, p) => a + (p.size || 0), 0);
   h += `<section class="hero verre" aria-label="Résumé"><div style="width:72px;height:72px;border-radius:20px;background:linear-gradient(135deg,#FCE6F0,#ECE9FE);display:flex;align-items:center;justify-content:center;flex:none">${svg('apps', '#A8326B', 34, 1.8)}</div>
   <div class="hero-mid"><div style="font-size:14px;color:var(--ink-2);font-weight:600">Place prise par les programmes que tu peux désinstaller</div><div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><span class="big-num" style="background:linear-gradient(90deg,#A8326B,#5B46D6);-webkit-background-clip:text;background-clip:text">${list ? fmt(total) : '…'}</span><span style="font-size:14px;color:var(--ink-2)">${list ? plural(removable.length, 'programme', 'programmes') : ''}</span></div></div>
-  <div style="flex:0 1 300px;font-size:13px;color:var(--ink-2);background:rgba(255,255,255,0.7);border-radius:14px;padding:14px 16px"><strong style="color:var(--ink)">Rien n\u2019est arraché.</strong> Brise ouvre le désinstallateur officiel du programme, comme dans les Paramètres de Windows.</div></section>`;
+  <div style="flex:0 1 300px;font-size:13px;color:var(--ink-2);background:rgba(255,255,255,0.7);border-radius:14px;padding:14px 16px"><strong style="color:var(--ink)">Rien n\u2019est arraché.</strong> Breathe ouvre le désinstallateur officiel du programme, comme dans les Paramètres de Windows.</div></section>`;
   h += `<div class="tabs" role="group" aria-label="Trier les programmes">${[['big', 'Les plus gros'], ['old', 'Installés il y a plus d\u2019un an'], ['all', 'Tous (A à Z)']].map(([id, l]) => `<button type="button" class="tab" data-prog-filter="${id}" aria-pressed="${S.progFilter === id}">${esc(l)}</button>`).join('')}</div>`;
   h += '<section class="verre card" aria-label="Liste des programmes"><div class="rows">';
   if (!list) h += '<div class="empty pulse">Lecture des programmes…</div>';
@@ -532,7 +532,7 @@ function renderPrograms() {
       h += `<div class="row"><span class="ico" style="background:var(--grey-bg)">${svg('puzzle', '#3F5260')}</span><div class="row-body"><span class="row-title">${esc(x.name)} <span class="sub" style="font-weight:600">· ${esc(x.browser)}${x.profile !== 'Default' ? ' (' + esc(x.profile) + ')' : ''}</span></span><span class="row-desc">${esc(x.note)}</span></div>${tag}<button type="button" class="btn btn-sm btn-line" data-act="ext-open" data-browser="${esc(x.browser)}" data-id="${esc(x.id)}">Gérer dans ${esc(x.browser)}</button></div>`;
     }
   }
-  h += '<div class="card-pad sub">Pour ta sécurité, une extension se retire depuis son navigateur : Brise ouvre directement la bonne page, il ne reste qu\u2019à cliquer sur « Supprimer ».</div></div></section></div>';
+  h += '<div class="card-pad sub">Pour ta sécurité, une extension se retire depuis son navigateur : Breathe ouvre directement la bonne page, il ne reste qu\u2019à cliquer sur « Supprimer ».</div></div></section></div>';
   return h;
 }
 
@@ -543,7 +543,7 @@ function renderSafety() {
   <section class="hero verre"><div style="width:72px;height:72px;border-radius:20px;background:linear-gradient(135deg,#FDF0D5,#DDF4EC);display:flex;align-items:center;justify-content:center;flex:none">${svg('shield', '#8A5A00', 34, 1.8)}</div>
   <div class="hero-mid"><div style="font-size:14px;color:var(--ink-2);font-weight:600">Mis de côté en ce moment</div><span class="big-num">${fmt(total)}</span></div>
   <div style="flex:0 1 320px;font-size:13px;color:var(--ink-2);background:rgba(255,255,255,0.7);border-radius:14px;padding:14px 16px">Chaque nettoyage est gardé 7 jours sur son propre disque, puis effacé tout seul. Tu peux tout remettre en place avant.</div></section>
-  <div class="actions"><button type="button" class="btn verre" data-act="journal">Ouvrir le journal de Brise</button></div>
+  <div class="actions"><button type="button" class="btn verre" data-act="journal">Ouvrir le journal de Breathe</button></div>
   <section class="verre card"><div class="rows">`;
   if (!S.safety.length) h += '<div class="empty">Rien dans la corbeille de sécurité.</div>';
   for (const b of S.safety) {
@@ -724,3 +724,10 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#mod
 
 render();
 init();
+// Écran d'accueil Breathe au lancement
+setTimeout(() => {
+  const sp = $('#splash');
+  if (!sp) return;
+  sp.classList.add('out');
+  setTimeout(() => sp.remove(), 700);
+}, 1600);

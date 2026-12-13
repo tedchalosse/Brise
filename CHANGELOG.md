@@ -1,4 +1,11 @@
-# Nouveautés de Brise
+# Nouveautés de Breathe
+
+## 1.1.0
+
+**Changé**
+- Brise s'appelle maintenant **Breathe**. L'installation remplace Brise : ta corbeille de sécurité, ton historique et tes réglages sont gardés.
+- Nouveau fond d'écran, avec l'écran d'accueil Breathe au lancement.
+- Les titres des pages sont sur un bandeau clair, pour rester lisibles sur le nouveau fond.
 
 ## 1.0.2
 

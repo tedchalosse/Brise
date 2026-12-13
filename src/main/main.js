@@ -119,7 +119,7 @@ async function autoClean() {
   }
   const r = await clean(ids, { silent: true });
   if (r.safetyBytes > 100 * 1024 * 1024 && Notification.isSupported()) {
-    new Notification({ title: 'Brise', body: 'Nettoyage automatique : ' + (r.safetyBytes / 1024 ** 3).toFixed(1).replace('.', ',') + ' Go libérés.' }).show();
+    new Notification({ title: 'Breathe', body: 'Nettoyage automatique : ' + (r.safetyBytes / 1024 ** 3).toFixed(1).replace('.', ',') + ' Go libérés.' }).show();
     await new Promise((res) => setTimeout(res, 4000));
   }
 }
@@ -127,14 +127,14 @@ async function autoClean() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1320, height: 880, minWidth: 980, minHeight: 640,
-    backgroundColor: '#EEF4F5', title: 'Brise', autoHideMenuBar: true, show: false,
+    backgroundColor: '#EEF4F5', title: 'Breathe', autoHideMenuBar: true, show: false,
     icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
-  // Les liens externes s'ouvrent dans le navigateur, jamais dans Brise
+  // Les liens externes s'ouvrent dans le navigateur, jamais dans Breathe
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 }
@@ -226,6 +226,8 @@ app.whenReady().then(async () => {
   createWindow();
   setupUpdates();
   quarantine.purge().catch(() => {});
+  // Le programme a pu changer de dossier (Brise devenu Breathe) : on remet la tâche du dimanche à jour.
+  if (store.getSettings().auto) schedule.enable(process.execPath).catch(() => {});
 });
 
 app.on('window-all-closed', () => app.quit());

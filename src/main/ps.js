@@ -51,7 +51,7 @@ async function json(script, opts) {
 // Le script peut remplir la table $out ; elle est renvoyée.
 async function elevated(script, { timeout = 3 * 3600 * 1000 } = {}) {
   if (!IS_WIN) return { ok: false, error: 'Windows uniquement' };
-  const resultFile = path.join(os.tmpdir(), 'brise-admin-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.json');
+  const resultFile = path.join(os.tmpdir(), 'breathe-admin-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.json');
   const inner = PRELUDE + '$out=@{ok=$true};try{' + script + '}catch{$out.ok=$false;$out.error=$_.Exception.Message};' +
     '$out|ConvertTo-Json -Depth 5|Set-Content -Encoding UTF8 -LiteralPath ' + q(resultFile);
   const outer = 'try{Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList ' +

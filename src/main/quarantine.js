@@ -36,7 +36,7 @@ const REASONS = {
 };
 
 // Prépare un dossier de mise de côté sur le même disque que le fichier.
-// D'abord la corbeille de sécurité habituelle, sinon un dossier « Brise-Securite » à côté du fichier.
+// D'abord la corbeille de sécurité habituelle, sinon un dossier « Breathe-Securite » à côté du fichier.
 async function prepareRoot(drive, filePath, cache) {
   const main = P.safetyRoot(drive);
   if (!cache.has(main)) {
@@ -46,7 +46,7 @@ async function prepareRoot(drive, filePath, cache) {
     }
   }
   if (cache.get(main)) return main;
-  const local = path.join(path.dirname(filePath), 'Brise-Securite');
+  const local = path.join(path.dirname(filePath), 'Breathe-Securite');
   if (!cache.has(local)) {
     try { await fsp.mkdir(local, { recursive: true }); await hideFolder(local); cache.set(local, true); } catch (e) { cache.set(local, false); }
   }
