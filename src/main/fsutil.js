@@ -61,26 +61,30 @@ async function walk(root, onFile, opts = {}) {
 async function sizeOf(target, opts = {}) {
   const st = await lstatSafe(target);
   if (!st || st.isSymbolicLink()) return { bytes: 0, count: 0, files: [] };
-  if (st.isFile()) return { bytes: st.size, count: 1, files: [{ path: target, size: st.size, mtime: st.mtimeMs }] };
+  if (st.isFile()) {
+    if ((opts.isCancelled && opts.isCancelled()) || Date.now() > (opts.deadline ?? Infinity) || (opts.maxFiles ?? Infinity) <= 0) return { bytes: 0, count: 0, files: [], partial: true };
+    if ((opts.olderThanMs && Date.now() - st.mtimeMs < opts.olderThanMs) || (opts.filter && !opts.filter(target, st))) return { bytes: 0, count: 0, files: [], partial: false };
+    return { bytes: st.size, count: 1, files: [{ path: target, size: st.size, mtime: st.mtimeMs }], partial: false };
+  }
   const { olderThanMs = 0, keepList = false, filter = null } = opts;
   const now = Date.now();
   let bytes = 0;
   let count = 0;
   const files = [];
-  await walk(target, (p, s) => {
+  const result = await walk(target, (p, s) => {
     if (olderThanMs && now - s.mtimeMs < olderThanMs) return;
     if (filter && !filter(p, s)) return;
     bytes += s.size;
     count++;
     if (keepList) files.push({ path: p, size: s.size, mtime: s.mtimeMs });
   }, opts);
-  return { bytes, count, files };
+  return { bytes, count, files, partial: result.partial };
 }
 
 // Vérifie qu'un chemin est bien à l'intérieur d'un dossier racine (garde-fou avant tout déplacement).
 function isInside(child, root) {
   const rel = path.relative(path.resolve(root), path.resolve(child));
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
 }
 
 function driveOf(p) {
