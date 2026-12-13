@@ -71,9 +71,10 @@ async function shaders(list) {
   );
   const targets = [];
   const roots = [];
-  for (const d of dirs) {
-    if (!(await exists(d))) continue;
-    roots.push(path.dirname(d));
+  for (const d of new Set(dirs.map(d => path.normalize(d)))) {
+    const rootStat = await lstatSafe(d);
+    if (!rootStat || !rootStat.isDirectory() || rootStat.isSymbolicLink()) continue;
+    roots.push(d);
     // on met de côté le contenu du dossier, le dossier lui-même reste
     let entries = [];
     try { entries = await fsp.readdir(d, { withFileTypes: true }); } catch (e) { continue; }
@@ -81,7 +82,7 @@ async function shaders(list) {
       if (ent.isSymbolicLink()) continue;
       const full = path.join(d, ent.name);
       const s = await sizeOf(full, { deadline: Date.now() + 8000 });
-      if (s.bytes) targets.push({ path: full, size: s.bytes });
+      if (s.bytes && !s.partial) targets.push({ path: full, size: s.bytes });
     }
   }
   return { targets, roots, bytes: targets.reduce((a, t) => a + t.size, 0) };
@@ -116,7 +117,8 @@ async function scanModsIn(dir, parked) {
     const linked = ent.isSymbolicLink();
     const manifest = await readManifest(full);
     const hasLayout = await exists(path.join(full, 'layout.json'));
-    const size = linked ? null : (await sizeOf(full, { deadline: Date.now() + 15000 })).bytes;
+    const measured = linked ? null : await sizeOf(full, { deadline: Date.now() + 15000 });
+    const size = measured && !measured.partial ? measured.bytes : null;
     mods.push({
       name: ent.name, parked, linked, size,
       title: manifest && manifest.title ? String(manifest.title) : '',
@@ -195,7 +197,9 @@ async function moveMod(name, park) {
 async function partTargets(part, running) {
   const list = await installs();
   if (!list.length || isRunning(running)) return { targets: [], roots: [] };
-  return part === 'rolling' ? rolling(list) : shaders(list);
+  if (part === 'rolling') return rolling(list);
+  if (part === 'shaders') return shaders(list);
+  return { targets: [], roots: [] };
 }
 
 module.exports = { installs, cacheTargets, details, moveMod, partTargets, isRunning };
