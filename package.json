@@ -1,7 +1,7 @@
 {
   "name": "breathe",
   "productName": "Breathe",
-  "version": "1.2.0-test.3",
+  "version": "1.2.0-test.4",
   "description": "Breathe : le nettoyeur de PC, avec module Microsoft Flight Simulator 2024",
   "main": "src/main/main.js",
   "author": "Breathe",
