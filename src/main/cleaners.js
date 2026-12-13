@@ -149,7 +149,7 @@ async function scanSystem(ctx) {
     }
     if (present) {
       list.push(item(D, 'winold', {
-        title: 'Ancien Windows (Windows.old)', icon: 'win', color: 'blue', mode: 'windows',
+        title: 'Ancien Windows (Windows.old)', icon: 'win', color: 'blue', mode: 'windows', safe: false, defaultOn: false,
         desc: 'Sert seulement à revenir à l’ancienne version de Windows', bytes: bytes || null,
       }));
     }
@@ -176,7 +176,7 @@ async function scanSystem(ctx) {
     const used = Number(r.used || 0);
     if (count > 1) {
       list.push(item(D, 'restore', {
-        title: 'Anciens points de restauration', icon: 'restore', color: 'teal', mode: 'windows',
+        title: 'Anciens points de restauration', icon: 'restore', color: 'teal', mode: 'windows', safe: false, defaultOn: false,
         desc: count + ' points trouvés : on garde le plus récent, au cas où',
         bytes: used ? Math.round(used * (count - 1) / count) : null,
       }));
@@ -283,7 +283,7 @@ async function runWindowsTools(keys, drive) {
   const flags = [];
   for (const k of keys) if (WINDOWS_FLAGS[k]) flags.push(...WINDOWS_FLAGS[k]);
   const doRestore = keys.includes('restore');
-  const doUpdates = keys.includes('updates');
+  // Laisser Windows gérer ses mises à jour via cleanmgr, sans arrêter ses services.
   const flagList = flags.map((f) => ps.q(f)).join(',');
   const script =
     "$base='HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VolumeCaches';" +
@@ -293,11 +293,6 @@ async function runWindowsTools(keys, drive) {
     '$n=0; foreach($f in $flags){ if(Test-Path (Join-Path $base $f)){ Set-ItemProperty -Path (Join-Path $base $f) -Name StateFlags0777 -Value 2 -Type DWord; $n++ } };' +
     "if($n -gt 0){ Start-Process cleanmgr.exe -ArgumentList '/sagerun:777' -Wait -WindowStyle Hidden };" +
     // Fichiers de mises à jour déjà installées : méthode habituelle de Microsoft (service arrêté, dossier Download vidé, service relancé)
-    (doUpdates
-      ? "Stop-Service wuauserv,bits -Force -ErrorAction SilentlyContinue;" +
-        "Get-ChildItem -LiteralPath (Join-Path $env:windir 'SoftwareDistribution\\Download') -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue;" +
-        'Start-Service bits,wuauserv -ErrorAction SilentlyContinue;'
-      : '') +
     'Get-ChildItem $base | ForEach-Object { Remove-ItemProperty -Path $_.PSPath -Name StateFlags0777 -ErrorAction SilentlyContinue };' +
     (doRestore
       ? "$v=(Get-CimInstance Win32_Volume -Filter \"DriveLetter='" + drive + ":'\").DeviceID;" +
