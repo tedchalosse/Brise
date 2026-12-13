@@ -1,0 +1,2 @@
+# Diagnostic local
+Après installation, ouvrir Win+R et saisir `%APPDATA%\Breathe\logs`. Le fichier breathe-debug.log est créé au démarrage (ancien dossier Brise si migration impossible). Reproduire le problème, fermer Breathe, puis transmettre le fichier après vérification. Le fichier .1 contient la rotation précédente. Aucun envoi automatique. Les métriques CPU/RAM concernent le processus principal, pas le PC entier. Les erreurs internes absorbées par les modules ne sont pas toutes capturées. Ne pas transmettre le journal.txt historique sans vérifier ses chemins personnels.

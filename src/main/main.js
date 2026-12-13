@@ -14,6 +14,8 @@ const files = require('./files');
 const store = require('./store');
 const schedule = require('./schedule');
 const journal = require('./journal');
+const diag = require('./diagnostic');
+process.on('uncaughtExceptionMonitor', e => diag.log('ERROR', 'main:uncaught', {code:diag.errorCode(e)}));
 
 const AUTO = process.argv.includes('--auto');
 let win = null;
@@ -133,6 +135,9 @@ function createWindow() {
     icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
+  win.webContents.on('render-process-gone', (_e, d) => diag.log('ERROR', 'renderer:gone', {reason:d.reason, exitCode:d.exitCode}));
+  win.webContents.on('did-fail-load', (_e, code) => diag.log('ERROR', 'renderer:load', {code}));
+  win.on('unresponsive', () => diag.log('WARN', 'renderer:unresponsive'));
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
@@ -145,26 +150,39 @@ function setupUpdates() {
   if (!app.isPackaged) return;
   try {
     const { autoUpdater } = require('electron-updater');
-    autoUpdater.autoDownload = true;
+    const channel = require('./update-channel').configure(autoUpdater, app.getVersion());
+    diag.log('INFO', 'update:channel', {channel});
+    let checking = false;
+    const check = async () => {
+      if (checking) return;
+      checking = true;
+      try { await autoUpdater.checkForUpdates(); }
+      catch (e) { diag.log('ERROR', 'update:check', {code:diag.errorCode(e)}); }
+      finally { checking = false; }
+    };
+    autoUpdater.on('update-available', info => diag.log('INFO', 'update:available', {version:info.version}));
+    autoUpdater.on('update-not-available', () => diag.log('INFO', 'update:none'));
     autoUpdater.on('update-downloaded', (info) => send('update:ready', { version: info.version }));
-    autoUpdater.on("error", e => journal.log("Mise à jour :", e.message));
-    autoUpdater.checkForUpdates().catch(e => journal.log("Mise à jour :", e.message));
+    autoUpdater.on("error", e => { journal.log("Mise à jour :", e.message); diag.log("ERROR", "update:error", {code:diag.errorCode(e)}); });
+    setTimeout(check, 15000).unref();
+    setInterval(check, 6 * 60 * 60 * 1000).unref();
     ipcMain.handle('update:install', () => autoUpdater.quitAndInstall());
-  } catch (e) { /* pas de mise à jour possible */ }
+  } catch (e) { diag.log("ERROR", "update:setup", {code:diag.errorCode(e)}); }
 }
 
 function registerIpc() {
-  ipcMain.handle('app:info', () => ({ version: app.getVersion(), windows: process.platform === 'win32' }));
-  ipcMain.handle('system:info', (e, force) => system.info(!!force));
-  ipcMain.handle('scan:drive', (e, letter) => scanDrive(String(letter).toUpperCase().slice(0, 1)));
-  ipcMain.handle('clean:run', (e, ids) => clean(Array.isArray(ids) ? ids.map(String) : []));
+  const handle = (channel, fn) => ipcMain.handle(channel, diag.wrap(channel, fn));
+  handle('app:info', () => ({ version: app.getVersion(), windows: process.platform === 'win32' }));
+  handle('system:info', (e, force) => system.info(!!force));
+  handle('scan:drive', (e, letter) => scanDrive(String(letter).toUpperCase().slice(0, 1)));
+  handle('clean:run', (e, ids) => clean(Array.isArray(ids) ? ids.map(String) : []));
 
-  ipcMain.handle('safety:list', () => quarantine.list());
-  ipcMain.handle('safety:restore', (e, id) => quarantine.restore(String(id)));
-  ipcMain.handle('safety:purge', (e, id) => quarantine.purge(String(id)));
+  handle('safety:list', () => quarantine.list());
+  handle('safety:restore', (e, id) => quarantine.restore(String(id)));
+  handle('safety:purge', (e, id) => quarantine.purge(String(id)));
 
-  ipcMain.handle('msfs:details', async () => msfs.details(await ps.runningProcesses()));
-  ipcMain.handle('msfs:clear', async (e, part) => {
+  handle('msfs:details', async () => msfs.details(await ps.runningProcesses()));
+  handle('msfs:clear', async (e, part) => {
     const t = await msfs.partTargets(part === 'rolling' ? 'rolling' : 'shaders', await ps.runningProcesses());
     const ok = t.targets.filter((x) => t.roots.some((r) => require('./fsutil').isInside(x.path, r)));
     if (!ok.length) return { bytes: 0 };
@@ -174,55 +192,56 @@ function registerIpc() {
     r.reason = pc && pc.skipped ? Object.keys(pc.reasons)[0] : '';
     return r;
   });
-  ipcMain.handle('msfs:mod', (e, name, park) => msfs.moveMod(String(name), !!park));
+  handle('msfs:mod', (e, name, park) => msfs.moveMod(String(name), !!park));
 
-  ipcMain.handle('startup:list', async () => {
+  handle('startup:list', async () => {
     const r = await startup.list();
     lastStartup = new Map(r.items.map((i) => [i.id, i]));
     return r;
   });
-  ipcMain.handle('startup:set', (e, id, enabled) => {
+  handle('startup:set', (e, id, enabled) => {
     const entry = lastStartup.get(String(id));
     if (!entry || entry.protected) return { ok: false };
     return startup.setEnabled(entry, !!enabled);
   });
 
-  ipcMain.handle('files:scan', async (e, drives) => {
+  handle('files:scan', async (e, drives) => {
     filesCancelled = false;
     const info = await system.info();
     const progress = throttle((p) => send('files:progress', p), 250);
     return files.scan({ drives: (drives || []).map((d) => String(d).toUpperCase().slice(0, 1)), folders: info.folders, onProgress: progress, isCancelled: () => filesCancelled });
   });
-  ipcMain.handle('files:cancel', () => { filesCancelled = true; });
-  ipcMain.handle('files:putAway', async (e, list) => {
+  handle('files:cancel', () => { filesCancelled = true; });
+  handle('files:putAway', async (e, list) => {
     const targets = (Array.isArray(list) ? list : []).filter((t) => t && files.allowed(t.path)).map((t) => ({ path: t.path, size: Number(t.size) || 0 }));
     if (!targets.length) return { moved: 0, bytes: 0 };
     const r = await quarantine.putAway(targets, 'Fichiers choisis à la main');
     store.addHistory(r.bytes, 'fichiers');
     return r;
   });
-  ipcMain.handle('shell:show', (e, p) => { if (typeof p === 'string' && /^[a-zA-Z]:\\/.test(p)) shell.showItemInFolder(p); });
+  handle('shell:show', (e, p) => { if (typeof p === 'string' && /^[a-zA-Z]:\\/.test(p)) shell.showItemInFolder(p); });
 
-  ipcMain.handle('programs:list', () => programs.list());
-  ipcMain.handle('programs:uninstall', (e, id) => programs.uninstall(String(id)));
-  ipcMain.handle('ext:list', () => extensions.list());
-  ipcMain.handle('ext:open', (e, browser, id) => extensions.openPage(String(browser), String(id)));
+  handle('programs:list', () => programs.list());
+  handle('programs:uninstall', (e, id) => programs.uninstall(String(id)));
+  handle('ext:list', () => extensions.list());
+  handle('ext:open', (e, browser, id) => extensions.openPage(String(browser), String(id)));
 
-  ipcMain.handle('settings:get', () => store.getSettings());
-  ipcMain.handle('settings:auto', async (e, on) => {
+  handle('settings:get', () => store.getSettings());
+  handle('settings:auto', async (e, on) => {
     const exe = process.execPath;
     const r = on ? await schedule.enable(exe) : await schedule.disable();
     if (r.ok || !on) store.setSettings({ auto: !!on && r.ok });
     return store.getSettings();
   });
-  ipcMain.handle('history:get', () => store.getHistory());
-  ipcMain.handle('journal:open', () => shell.openPath(journal.file()));
+  handle('history:get', () => store.getHistory());
+  handle('journal:open', () => shell.openPath(journal.file()));
 }
 
 app.whenReady().then(async () => {
   if (!primary) return;
+  diag.log("INFO", "app:start", {version:app.getVersion(), platform:process.platform, auto:AUTO});
   if (AUTO) {
-    try { await autoClean(); } catch (e) { /* rien */ }
+    try { await diag.wrap("auto:clean", autoClean)(); } catch (e) { /* déjà journalisé */ }
     app.quit();
     return;
   }
@@ -234,4 +253,5 @@ app.whenReady().then(async () => {
   if (store.getSettings().auto) schedule.enable(process.execPath).catch(() => {});
 });
 
+app.on('before-quit', () => { if (primary) diag.log('INFO', 'app:quit'); });
 app.on('window-all-closed', () => app.quit());

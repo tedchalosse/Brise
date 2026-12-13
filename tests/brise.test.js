@@ -115,3 +115,24 @@ test('mises en sécurité simultanées conservent les deux lots', async () => {
   assert.equal(quarantine.list().length,2);
   for(const r of rs) await quarantine.restore(r.id);
 });
+
+test('diagnostic : métriques sans chemins privés et erreurs propagées', async () => {
+  const diag = require('../src/main/diagnostic');
+  const result = await diag.wrap('msfs:details', async () => ({found:true, installs:[{packagesPath:'PRIVATE_PATH'}], mods:[], rolling:{bytes:42}}))();
+  assert.equal(result.found,true);
+  await assert.rejects(diag.wrap('test:error', async () => {throw Object.assign(new Error('PRIVATE_PATH'),{code:'EACCES'});})());
+  const log = fs.readFileSync(diag.file(),'utf8');
+  assert.ok(log.includes('EACCES')); assert.ok(log.includes('rollingBytes')); assert.ok(!log.includes('PRIVATE_PATH'));
+});
+
+test('canaux de mise à jour isolés et sans rétrogradation', () => {
+  const {configure, TEST_FEED} = require('../src/main/update-channel');
+  for (const [version, expected] of [['1.2.0-test.3','test'],['1.2.0','public']]) {
+    const updater = {setFeedURL(v){this.feed=v;}, set channel(v){this.allowDowngrade=true; this.selected=v;}};
+    assert.equal(configure(updater,version),expected);
+    assert.equal(updater.allowPrerelease,expected==='test');
+    assert.equal(updater.allowDowngrade,false);
+    assert.equal(updater.autoInstallOnAppQuit,false);
+    assert.equal(updater.feed?.url,expected==='test'?TEST_FEED:undefined);
+  }
+});
