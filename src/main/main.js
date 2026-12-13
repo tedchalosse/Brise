@@ -23,7 +23,8 @@ let filesCancelled = false;
 
 app.setAppUserModelId('fr.brise.nettoyeur');
 
-if (!AUTO && !app.requestSingleInstanceLock()) {
+const primary = app.requestSingleInstanceLock();
+if (!primary) {
   app.quit();
 } else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -53,7 +54,7 @@ async function scanDrive(letter) {
 
 // Nettoie les catégories choisies. Retourne ce qui a été fait, par type.
 async function clean(ids, { silent = false } = {}) {
-  const cats = ids.map((id) => lastCats.get(id)).filter(Boolean);
+  const cats = [...new Set(ids)].map((id) => lastCats.get(id)).filter(Boolean);
   const result = { safetyBytes: 0, safetyBatch: null, skipped: 0, binBytes: 0, windowsFreed: 0, windowsRefused: false, problems: [] };
   journal.log('Nettoyage demandé :', cats.map((c) => c.id + ' (' + (c.bytes == null ? '?' : Math.round(c.bytes / 1048576) + ' Mo') + ')').join(', ') || 'rien');
   const progress = (step) => { if (!silent) send('clean:progress', step); };
@@ -82,7 +83,7 @@ async function clean(ids, { silent = false } = {}) {
   // 2. Corbeilles de Windows
   for (const c of cats.filter((x) => x.mode === 'corbeille')) {
     progress({ text: 'Vidage de la corbeille ' + c.drive + ':…' });
-    const r = await ps.run('Clear-RecycleBin -DriveLetter ' + c.drive + ' -Force -ErrorAction SilentlyContinue');
+    const r = await ps.run('Clear-RecycleBin -DriveLetter ' + c.drive + ' -Force -ErrorAction Stop');
     journal.log('  Corbeille', c.drive + ':', r.code === 0 ? 'vidée' : 'erreur ' + r.err.slice(0, 200));
     if (r.code === 0) result.binBytes += c.bytes || 0;
   }
@@ -105,9 +106,9 @@ async function clean(ids, { silent = false } = {}) {
 
 // Mode automatique (tâche planifiée) : seulement ce qui est sûr, jamais pendant un vol.
 async function autoClean() {
-  await quarantine.purge();
   const running = await ps.runningProcesses();
   if (msfs.isRunning(running)) return;
+  await quarantine.purge();
   const info = await system.info();
   const ids = [];
   for (const d of info.drives.filter((x) => !x.external)) {
@@ -117,6 +118,7 @@ async function autoClean() {
       if (c.mode === 'securite' && c.safe && c.defaultOn && !c.blocked && c.key !== 'msfs') ids.push(c.id);
     }
   }
+  if (msfs.isRunning(await ps.runningProcesses())) return;
   const r = await clean(ids, { silent: true });
   if (r.safetyBytes > 100 * 1024 * 1024 && Notification.isSupported()) {
     new Notification({ title: 'Breathe', body: 'Nettoyage automatique : ' + (r.safetyBytes / 1024 ** 3).toFixed(1).replace('.', ',') + ' Go libérés.' }).show();
@@ -145,7 +147,8 @@ function setupUpdates() {
     const { autoUpdater } = require('electron-updater');
     autoUpdater.autoDownload = true;
     autoUpdater.on('update-downloaded', (info) => send('update:ready', { version: info.version }));
-    autoUpdater.checkForUpdates().catch(() => {});
+    autoUpdater.on("error", e => journal.log("Mise à jour :", e.message));
+    autoUpdater.checkForUpdates().catch(e => journal.log("Mise à jour :", e.message));
     ipcMain.handle('update:install', () => autoUpdater.quitAndInstall());
   } catch (e) { /* pas de mise à jour possible */ }
 }
@@ -217,6 +220,7 @@ function registerIpc() {
 }
 
 app.whenReady().then(async () => {
+  if (!primary) return;
   if (AUTO) {
     try { await autoClean(); } catch (e) { /* rien */ }
     app.quit();
@@ -225,7 +229,7 @@ app.whenReady().then(async () => {
   registerIpc();
   createWindow();
   setupUpdates();
-  quarantine.purge().catch(() => {});
+  ps.runningProcesses().then(r => { if (!msfs.isRunning(r)) return quarantine.purge(); }).catch(e => journal.log("Purge :", e.message));
   // Le programme a pu changer de dossier (Brise devenu Breathe) : on remet la tâche du dimanche à jour.
   if (store.getSettings().auto) schedule.enable(process.execPath).catch(() => {});
 });

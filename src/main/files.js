@@ -20,12 +20,12 @@ function skipDir(full, name) {
   return SKIP_DIRS.has(n) || n.startsWith('$');
 }
 
-function hashFile(file, limit) {
+function hashFile(file, limit, stop = () => false) {
   return new Promise((resolve) => {
-    const h = crypto.createHash('sha1');
+    const h = crypto.createHash('sha256');
     const opts = limit ? { start: 0, end: limit - 1 } : {};
     const s = fs.createReadStream(file, opts);
-    s.on('data', (d) => h.update(d));
+    s.on('data', (d) => { if (stop()) { s.destroy(); resolve(null); } else h.update(d); });
     s.on('error', () => resolve(null));
     s.on('end', () => resolve(h.digest('hex')));
   });
@@ -65,11 +65,13 @@ async function scan({ drives = [], folders = {}, onProgress, isCancelled }) {
   const duplicates = [];
   let hashedBytes = 0;
   const groups = [...bySize.entries()].filter(([, l]) => l.length > 1).sort((a, b) => b[0] * b[1].length - a[0] * a[1].length);
-  for (const [size, list] of groups) {
+  const stop = () => (isCancelled && isCancelled()) || Date.now() > deadline;
+  outer: for (const [size, list] of groups) {
     if ((isCancelled && isCancelled()) || Date.now() > deadline || hashedBytes > 60 * 1024 ** 3) { partial = true; break; }
     const head = new Map();
     for (const f of list) {
-      const h = await hashFile(f.path, 65536);
+      if (stop()) { partial = true; break outer; }
+      const h = await hashFile(f.path, 65536, stop);
       if (!h) continue;
       if (!head.has(h)) head.set(h, []);
       head.get(h).push(f);
@@ -78,7 +80,8 @@ async function scan({ drives = [], folders = {}, onProgress, isCancelled }) {
       if (same.length < 2) continue;
       const full = new Map();
       for (const f of same) {
-        const h = size <= 65536 ? 'petit' : await hashFile(f.path, 0);
+        if (stop() || hashedBytes + size > 60 * 1024 ** 3) { partial = true; break outer; }
+        const h = await hashFile(f.path, 0, stop);
         hashedBytes += size;
         if (!h) continue;
         if (!full.has(h)) full.set(h, []);
@@ -90,7 +93,7 @@ async function scan({ drives = [], folders = {}, onProgress, isCancelled }) {
   }
   big.sort((a, b) => b.size - a.size);
   const bigTop = big.slice(0, 40);
-  lastAllowed = new Set([...bigTop.map((f) => f.path), ...duplicates.flatMap((g) => g.files.map((f) => f.path))]);
+  lastAllowed = new Set([...bigTop.map((f) => f.path), ...duplicates.slice(0, 300).flatMap((g) => g.files.map((f) => f.path))]);
   return { roots: uniqueRoots, scanned, partial, bigFiles: bigTop, duplicates: duplicates.slice(0, 300) };
 }
 

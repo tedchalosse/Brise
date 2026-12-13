@@ -144,14 +144,14 @@ async function details(running) {
     // doublons : même titre + même créateur (ou même nom sans numéro de version)
     const groups = new Map();
     for (const m of mods.filter((x) => !x.parked)) {
-      const key = m.title ? (m.title + '|' + m.creator).toLowerCase() : m.name.toLowerCase().replace(/[-_ ]?v?\d+([._]\d+)*$/, '');
+      const key = m.title && m.creator ? (m.title + '|' + m.creator).toLowerCase() : m.name.toLowerCase();
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(m);
     }
     for (const g of groups.values()) {
       if (g.length < 2) continue;
       g.sort((a, b) => versionValue(b.version) - versionValue(a.version) || b.modified - a.modified);
-      for (const m of g.slice(1)) m.duplicate = 'Doublon : version plus récente dans « ' + g[0].name + ' »';
+      for (const m of g.slice(1)) m.duplicate = 'Doublon potentiel : version plus récente dans « ' + g[0].name + ' »';
     }
     const now = Date.now();
     for (const m of mods) {

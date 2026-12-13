@@ -95,3 +95,23 @@ test('bibliothèques Steam lues dans libraryfolders.vdf', () => {
   assert.equal(libs.length, 2);
   assert.ok(libs[1].includes('SteamLibrary'));
 });
+
+test('walk respecte la limite dans un dossier unique', async () => {
+  const root = path.join(tmp, 'limit');
+  for (let i=0;i<10;i++) make(path.join(root, String(i)));
+  const r = await walk(root, () => {}, {maxFiles: 3});
+  assert.equal(r.files, 3); assert.equal(r.partial, true);
+});
+test('restauration sans écraser un deuxième fichier existant', async () => {
+  const f = path.join(tmp, 'collision', 'a.txt'); make(f, 'original');
+  const r = await quarantine.putAway([{path:f,size:8}], 'collision');
+  make(f,'nouveau'); make(path.join(path.dirname(f),'a (restauré).txt'),'autre');
+  await quarantine.restore(r.id);
+  assert.equal(fs.readFileSync(path.join(path.dirname(f),'a (restauré 2).txt'),'utf8'),'original');
+});
+test('mises en sécurité simultanées conservent les deux lots', async () => {
+  const a=path.join(tmp,'parallel','a'); const b=path.join(tmp,'parallel','b'); make(a); make(b);
+  const rs=await Promise.all([quarantine.putAway([{path:a,size:1}],'a'),quarantine.putAway([{path:b,size:1}],'b')]);
+  assert.equal(quarantine.list().length,2);
+  for(const r of rs) await quarantine.restore(r.id);
+});

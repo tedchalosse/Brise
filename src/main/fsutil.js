@@ -17,6 +17,8 @@ async function lstatSafe(p) {
 // Renvoie { files, partial } ; partial = vrai si la limite a été atteinte.
 async function walk(root, onFile, opts = {}) {
   const { skipDir = null, maxFiles = Infinity, deadline = Infinity, onProgress = null, isCancelled = null } = opts;
+  const rootStat = await lstatSafe(root);
+  if (!rootStat || !rootStat.isDirectory() || rootStat.isSymbolicLink()) return { files: 0, partial: false };
   const stack = [root];
   let files = 0;
   let partial = false;
@@ -38,10 +40,13 @@ async function walk(root, onFile, opts = {}) {
     }
     // stat par paquets pour aller plus vite
     for (let i = 0; i < fileEntries.length; i += 64) {
-      const chunk = fileEntries.slice(i, i + 64);
+      if ((isCancelled && isCancelled()) || Date.now() > deadline || files >= maxFiles) return { files, partial: true };
+      const chunk = fileEntries.slice(i, i + Math.min(64, maxFiles - files));
+      if (chunk.length < Math.min(64, fileEntries.length - i)) partial = true;
       const stats = await Promise.all(chunk.map(lstatSafe));
       for (let j = 0; j < chunk.length; j++) {
         const st = stats[j];
+        if ((isCancelled && isCancelled()) || Date.now() > deadline || files >= maxFiles) return { files, partial: true };
         if (!st || !st.isFile()) continue;
         files++;
         await onFile(chunk[j], st);

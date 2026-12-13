@@ -1,0 +1,4 @@
+# Breathe 1.2.0-test.1
+Version source de test, interface inchangée. Aucun déploiement public.
+Corrections : journal de quarantaine avant déplacement, restauration sans écrasement, purge par entrée, sérialisation des opérations, verrou mono-instance, vérification MSFS avant nettoyage automatique, annulation et limites de parcours, SHA-256, détection de doublons de mods plus prudente, journal des erreurs de mise à jour.
+Sous Windows : npm ci, npm test, npm run dist. Tester sur fichiers jetables : nettoyage, restauration, collisions, disque externe débranché, arrêt brutal, lancement automatique avec MSFS ouvert, mise à jour. La récupération après arrêt brutal reste à valider ; ne pas utiliser sur des données importantes sans sauvegarde. Les performances n'ont pas été mesurées sous Windows. Pas de nouveau canal de mise à jour automatique privé dans cette version.
