@@ -136,3 +136,16 @@ test('canaux de mise à jour isolés et sans rétrogradation', () => {
     assert.equal(updater.feed?.url,expected==='test'?TEST_FEED:undefined);
   }
 });
+
+test('sizeOf respecte les filtres et annulations sur un fichier isolé', async () => {
+  const f = path.join(tmp, 'single', 'a.txt'); make(f, 'abc');
+  assert.equal((await sizeOf(f, {filter: () => false})).bytes, 0);
+  assert.equal((await sizeOf(f, {olderThanMs: 86400000})).bytes, 0);
+  assert.equal((await sizeOf(f, {isCancelled: () => true})).partial, true);
+});
+test('sizeOf signale une analyse limitée', async () => {
+  const root = path.join(tmp, 'partial');
+  make(path.join(root, 'a')); make(path.join(root, 'b'));
+  const r = await sizeOf(root, {maxFiles: 1});
+  assert.equal(r.count, 1); assert.equal(r.partial, true);
+});
