@@ -9,7 +9,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/brise.test.js tests/programs.test.js",
+    "test": "node --test tests/brise.test.js tests/programs.test.js tests/orphan-entry.test.js",
     "dist": "electron-builder --win --publish never",
     "release": "electron-builder --win --publish always"
   },

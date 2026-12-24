@@ -728,7 +728,7 @@ document.addEventListener('click', async (e) => {
     case 'orphan-confirm': {
       const r=S.orphanRequest;if(!r||$('#modal').hidden||S.progBusy)break;
       S.progSettingsAllowed=false;
-      modal(`<h2>Retirer l’entrée obsolète ?</h2><p><strong>${esc(r.name)} · ${esc(r.version)}</strong></p><p style="margin:0">Cette opération retire uniquement l’entrée de la liste des applications Windows, pas des fichiers ni un programme. Breathe crée et vérifie une sauvegarde .reg avant le retrait, puis vérifie de nouveau que l’application est absente.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Annuler</button><button type="button" class="btn btn-danger" data-act="orphan-remove">Sauvegarder et retirer l’entrée</button></div>`);
+      modal(`<h2>Retirer l’entrée obsolète ?</h2><p><strong>${esc(r.name)}${r.version?' · '+esc(r.version):''}</strong></p><p style="margin:0">Cette opération retire uniquement l’entrée de la liste des applications Windows, pas des fichiers ni un programme. Breathe crée et vérifie une sauvegarde .reg avant le retrait, puis vérifie de nouveau que l’application est absente.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Annuler</button><button type="button" class="btn btn-danger" data-act="orphan-remove">Sauvegarder et retirer l’entrée</button></div>`);
       break;
     }
     case 'orphan-remove': {
@@ -757,7 +757,7 @@ document.addEventListener('click', async (e) => {
       let r;try{r=await api.programsOrphanPrepareRestore(t.dataset.id);}catch(_){r={ok:false,error:'Restauration indisponible.'};}
       if(!r?.ok){modal(`<h2>Restauration refusée</h2><p style="margin:0">${esc(r?.error||'État non confirmé.')}</p><div class="actions"><button type="button" class="btn btn-main" data-act="modal-close">Fermer</button></div>`);break;}
       S.orphanRestore=r;
-      modal(`<h2>Restaurer l’entrée Windows ?</h2><p><b>${esc(r.name)} · ${esc(r.version)}</b></p><p style="margin:0">Cela rétablit uniquement l’entrée de liste, sans réinstaller le logiciel. Breathe refuse de remplacer une entrée présente ou un programme réinstallé.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Annuler</button><button type="button" class="btn btn-main" data-act="orphan-restore">Restaurer l’entrée</button></div>`);
+      modal(`<h2>Restaurer l’entrée Windows ?</h2><p><b>${esc(r.name)}${r.version?' · '+esc(r.version):''}</b></p><p style="margin:0">Cela rétablit uniquement l’entrée de liste, sans réinstaller le logiciel. Breathe refuse de remplacer une entrée présente ou un programme réinstallé.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Annuler</button><button type="button" class="btn btn-main" data-act="orphan-restore">Restaurer l’entrée</button></div>`);
       break;
     }
     case 'orphan-restore': {

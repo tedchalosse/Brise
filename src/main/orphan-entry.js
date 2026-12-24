@@ -24,13 +24,14 @@ function parseCommand(s,env){
   if(!m)m=s.match(/^([^"]+?\.exe)(?:\s+(\/currentuser))?$/i);
   return m&&abs(m[1])?{exe:m[1],currentUser:!!m[2]}:null;
 }
+function implicitVersion(p){return !clean(p.version)?clean(p.name).match(/\s+(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?)$/)?.[1]||'':'';}
 function appName(p){
-  let name=clean(p.name),version=clean(p.version);
+  let name=clean(p.name),version=clean(p.version)||implicitVersion(p);
   if(version&&name.toLowerCase().endsWith((' '+version).toLowerCase()))name=name.slice(0,-version.length-1).trim();
   return name;
 }
 function candidate(p,env=process.env){
-  if(!p||p.scope!=='user'||p.windowsInstaller!==false||p.protected||!KEY.test(p.key||'')||!clean(p.name)||!clean(p.version))return null;
+  if(!p||p.scope!=='user'||p.windowsInstaller!==false||p.protected||!KEY.test(p.key||'')||!clean(p.name)||!clean(p.version)&&!implicitVersion(p))return null;
   const local=expandLocal(clean(env.LOCALAPPDATA),env);
   if(!abs(local))return null;
   const root=win.join(local,'Programs'),cmd=parseCommand(p.uninstall,env);
@@ -40,7 +41,7 @@ function candidate(p,env=process.env){
   const filename=win.basename(cmd.exe),explicit=expandLocal(clean(p.location).replace(/^"([^"]+)"$/,'$1').replace(/\\+$/,''),env);
   const nsis=equal(filename,'Uninstall '+stem+'.exe')&&cmd.currentUser;
   // Empty InstallLocation allowed only for the unmistakable per-user NSIS pattern.
-  if(p.location&&!explicit||explicit&&(!abs(explicit)||!equal(explicit,folder))||!explicit&&!nsis)return null;
+  if(p.location&&!explicit||explicit&&(!abs(explicit)||!equal(explicit,folder))||!explicit&&!nsis||!clean(p.version)&&!nsis)return null;
   if(!nsis&&!/^(?:unins\d{3,5}|uninst|uninstall|uninstaller)\.exe$/i.test(filename)&&!equal(filename,'Uninstall '+stem+'.exe'))return null;
   if(cmd.currentUser&&!nsis)return null;
   return {key:p.key,name:p.name,version:p.version,folder,exe:cmd.exe,root,local,app,stem};
