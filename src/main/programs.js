@@ -47,6 +47,11 @@ function real(p,fsApi){
   if(!absolute(p))return '';
   try{const x=fsApi.realpathSync(p);return absolute(x)?x:'';}catch(_){return '';}
 }
+function missingExecutable(p,env,fsApi){
+  const cmd=splitCommand(p?.uninstall,env);
+  if(!cmd||cmd.args||!absolute(cmd.exe)||!/^(?:unins\d{3,5}|uninst|uninstall|uninstaller|uninstall [a-z0-9][a-z0-9 _.-]{0,80})\.exe$/i.test(path.basename(cmd.exe)))return false;
+  try{fsApi.statSync(cmd.exe);return false;}catch(e){return e?.code==='ENOENT'||e?.code==='ENOTDIR';}
+}
 function planFor(p,env=process.env,fsApi=fs){
   if(!p||p.protected)return null;
   const parsed=splitCommand(p.uninstall,env);if(!parsed)return null;
@@ -109,6 +114,7 @@ function create({platform=process.platform,readRows=()=>ps.json(SCRIPT,{timeout:
       if(matches.length!==1)return done('changed','Entrée de désinstallation non confirmée. Utilise les Applications installées de Windows.',true);
       const p=matches[0];
       if(p.protected||['name','publisher','version','uninstall','location','windowsInstaller'].some(k=>p[k]!==saved[k]))return done('changed','L’entrée de désinstallation a changé. Actualise la liste ou utilise les Applications installées.',true);
+      if(missingExecutable(p,env,fsApi))return done('missing-exe','Le programme figure encore dans Windows, mais son désinstallateur est introuvable. Breathe ne retire ni l’entrée ni les fichiers. Tu peux réinstaller le programme depuis sa source officielle avant de le désinstaller, ou consulter les Applications installées.',true);
       const plan=planFor(p,env,fsApi);
       if(!plan)return done('unsafe','Breathe ne peut pas vérifier ce désinstallateur officiel. Ouvre les Applications installées de Windows.',true);
       const r=await launch(plan);

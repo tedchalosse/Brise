@@ -48,3 +48,10 @@ test('PowerShell uses literal executable with spaces/apostrophe, no shell or sil
   assert.equal((await shellExecute({exe,args:[]},async()=>({code:0,out:'{"status":"failed","nativeCode":193}'}))).nativeCode,193);
   assert.equal((await shellExecute({exe,args:[]},async()=>({code:1,out:''}))).status,'uncertain');
 });
+
+test('orphaned uninstall executable is distinct from failure; no cleanup or launch',async()=>{
+  const missingFs={...fsApi,statSync:x=>{if(x===exe){const e=new Error('missing');e.code='ENOENT';throw e;}return fsApi.statSync(x);}};
+  const api=create({platform:'win32',readRows:async()=>[p],launch:()=>{throw Error('must never launch');},env,fsApi:missingFs,logger:()=>{}});
+  const result=await api.uninstall((await api.list())[0].id);
+  assert.equal(result.status,'missing-exe');assert.equal(result.ok,false);assert.equal(result.fallback,true);assert.match(result.error,/introuvable/);
+});
