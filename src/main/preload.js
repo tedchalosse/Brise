@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('brise', {
   showInFolder: call('shell:show'),
   programsList: call('programs:list'),
   programsUninstall: call('programs:uninstall'),
+  programsSettings: call('programs:settings'),
   extList: call('ext:list'),
   extOpen: call('ext:open'),
   settings: call('settings:get'),

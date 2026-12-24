@@ -222,7 +222,12 @@ function registerIpc() {
   handle('shell:show', (e, p) => { if (typeof p === 'string' && /^[a-zA-Z]:\\/.test(p)) shell.showItemInFolder(p); });
 
   handle('programs:list', () => programs.list());
-  handle('programs:uninstall', (e, id) => programs.uninstall(String(id)));
+  handle('programs:uninstall', (e, id) => programs.uninstall(id));
+  handle('programs:settings', async () => {
+    if(process.platform!=='win32')return {ok:false,error:'Windows uniquement.'};
+    try{await shell.openExternal('ms-settings:appsfeatures');return {ok:true};}
+    catch(_){return {ok:false,error:'Impossible d’ouvrir les Applications installées. Ouvre Paramètres → Applications dans Windows.'};}
+  });
   handle('ext:list', () => extensions.list());
   handle('ext:open', (e, browser, id) => extensions.openPage(String(browser), String(id)));
 

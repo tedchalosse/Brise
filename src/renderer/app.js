@@ -19,7 +19,7 @@ const S = {
   startup: null,
   msfs: null, msfsLoading: false, msfsFilter: 'issues', msfsBusy: '',
   files: null, filesScanning: false, filesProgress: '', filesDrives: null, fileSel: new Map(),
-  programs: null, ext: null, progFilter: 'big', progBusy: '',
+  programs: null, ext: null, progFilter: 'big', progBusy: '', progPending: '', progSettingsAllowed: false,
   update: null,
 };
 
@@ -96,7 +96,7 @@ function modal(html) {
   const first = m.querySelector('button.btn-main, button.btn-dark, button');
   if (first) first.focus();
 }
-function closeModal() { $('#modal').hidden = true; $('#modal').innerHTML = ''; }
+function closeModal() { S.progPending=''; S.progSettingsAllowed=false; $('#modal').hidden = true; $('#modal').innerHTML = ''; }
 
 // ---------- Calculs ----------
 function allCats() {
@@ -694,17 +694,35 @@ document.addEventListener('click', async (e) => {
     case 'show': api.showInFolder(t.dataset.path); break;
     case 'programs-reload': S.programs = null; S.ext = null; render(); S.programs = await api.programsList(); S.ext = await api.extList(); render(); break;
     case 'uninstall': {
-      const p = S.programs.find((x) => x.id === t.dataset.id);
-      modal(`<h2>Désinstaller ${esc(p ? p.name : '')} ?</h2><p style="margin:0">Le désinstallateur officiel du programme va s\u2019ouvrir. Suis ses étapes, puis reviens ici.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Annuler</button><button type="button" class="btn btn-danger" data-act="uninstall-go" data-id="${esc(t.dataset.id)}">Ouvrir le désinstallateur</button></div>`);
+      const p = S.programs?.find((x) => x.id === t.dataset.id);
+      if (!p || p.protected || S.progBusy) break;
+      S.progPending=p.id;
+      modal(`<h2>Désinstaller ${esc(p.name)} ?</h2><p style="margin:0">Breathe ouvre uniquement le désinstallateur officiel. Windows peut te demander une autorisation ; la désinstallation reste ton choix dans sa fenêtre.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Annuler</button><button type="button" class="btn btn-danger" data-act="uninstall-go" data-id="${esc(p.id)}">Ouvrir le désinstallateur</button></div>`);
       break;
     }
     case 'uninstall-go': {
+      const id=t.dataset.id;
+      if(S.progBusy||$('#modal').hidden||S.progPending!==id)break;
       closeModal();
-      S.progBusy = t.dataset.id; render();
-      const r = await api.programsUninstall(t.dataset.id);
-      S.progBusy = '';
-      if (!r.ok) toast(r.error || 'Impossible de lancer le désinstallateur.');
-      S.programs = await api.programsList(); render(); break;
+      S.progBusy=id;render();
+      let r;
+      try{r=await api.programsUninstall(id);}
+      catch(_){r={ok:false,error:'Impossible de communiquer avec Windows. Vérifie les Applications installées.',fallback:true};}
+      finally{S.progBusy='';render();}
+      if(r?.ok){
+        modal(`<h2>Désinstallateur lancé</h2><p style="margin:0">Termine ou annule ses étapes dans Windows. Breathe n’a supprimé aucun programme lui-même. Reviens ensuite ici et actualise la liste.</p><div class="actions"><button class="btn btn-main" data-act="modal-close">Fermer</button></div>`);
+      }else{
+        S.progSettingsAllowed=r?.fallback===true;
+        modal(`<h2>Ouverture non confirmée</h2><p style="margin:0">${esc(r?.error||'Impossible de lancer le désinstallateur.')}</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Fermer</button>${S.progSettingsAllowed?'<button type="button" class="btn btn-main" data-act="uninstall-settings">Ouvrir les Applications installées</button>':''}</div>`);
+      }
+      break;
+    }
+    case 'uninstall-settings': {
+      if(!S.progSettingsAllowed||$('#modal').hidden)break;
+      S.progSettingsAllowed=false; t.disabled=true;
+      try{const r=await api.programsSettings();if(r?.ok){closeModal();toast('Applications installées ouvertes dans Windows.');}else{t.disabled=false;S.progSettingsAllowed=true;toast(r?.error||'Ouverture impossible.');}}
+      catch(_){t.disabled=false;S.progSettingsAllowed=true;toast('Ouvre Paramètres → Applications dans Windows.');}
+      break;
     }
     case 'ext-open': api.extOpen(t.dataset.browser, t.dataset.id); break;
     case 'journal': api.openJournal(); break;

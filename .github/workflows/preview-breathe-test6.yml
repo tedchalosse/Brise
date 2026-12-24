@@ -1,0 +1,49 @@
+name: Breathe — preview Test.6 (no publication)
+on:
+  push:
+    branches: ['preview/breathe-test-6']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build harmless Windows executable
+        shell: powershell
+        run: |
+          & ./tests/uninstall-fixture.ps1 | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify actual Electron renderer and Windows launch
+        shell: pwsh
+        run: |
+          & ./node_modules/.bin/electron.cmd tests/uninstall-electron.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Electron fixture failed' }
+      - name: Build NSIS only
+        run: npx electron-builder --win --publish never
+      - name: Verify and record exact artifact
+        shell: pwsh
+        run: |
+          $v=node -p "require('./package.json').version"
+          if ($v -ne '1.2.0-test.6') { throw 'Unexpected version' }
+          $name="Breathe-Setup-$v.exe"
+          $file=Get-Item "dist/$name" -ErrorAction Stop
+          $sha512=[Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes($file.FullName)))
+          $sha256=(Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          @("version: $v",'files:',"  - url: $name","    sha512: $sha512","    size: $($file.Length)","path: $name","sha512: $sha512","releaseDate: '$([DateTime]::UtcNow.ToString('o'))'") | Set-Content dist/test.yml -Encoding utf8
+          @{"commit"=$env:GITHUB_SHA;"version"=$v;"name"=$name;"size"=$file.Length;"sha256"=$sha256;"sha512"=$sha512}|ConvertTo-Json|Set-Content dist/preview-manifest.json -Encoding utf8
+          Get-Content dist/preview-manifest.json
+          if (-not (Test-Path dist/win-unpacked/resources/app.asar)) { throw 'app.asar absent' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Breathe-Test.6-preview
+          path: |
+            dist/Breathe-Setup-1.2.0-test.6.exe
+            dist/test.yml
+            dist/preview-manifest.json
+          retention-days: 14
