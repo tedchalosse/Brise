@@ -5,6 +5,7 @@ const path=require('path').win32;
 const {createHash}=require('crypto');
 const ps=require('./ps');
 const diag=require('./diagnostic');
+const orphanEntry=require('./orphan-entry');
 const PROTECTED = /visual c\+\+|\.net (runtime|framework|desktop)|microsoft \.net|windows sdk|webview2|directx|microsoft update health|pc health check|windows driver|pilote|nvidia (graphics|physx|hd audio|frameview)|nvidia app|amd (software|chipset)|radeon|intel\(r\)|intel (graphics|management|serial)|realtek|microsoft edge|microsoft gameinput|xbox|gaming services|microsoft visual studio installer|vcredist/i;
 const SCRIPT = String.raw`
 $sources=@(
@@ -49,7 +50,7 @@ function real(p,fsApi){
 }
 function missingExecutable(p,env,fsApi){
   const cmd=splitCommand(p?.uninstall,env);
-  if(!cmd||cmd.args||!absolute(cmd.exe)||!/^(?:unins\d{3,5}|uninst|uninstall|uninstaller|uninstall [a-z0-9][a-z0-9 _.-]{0,80})\.exe$/i.test(path.basename(cmd.exe)))return false;
+  if(!cmd||cmd.args&&!/^\/currentuser$/i.test(cmd.args)||!absolute(cmd.exe)||!/^(?:unins\d{3,5}|uninst|uninstall|uninstaller|uninstall [a-z0-9][a-z0-9 _.-]{0,80})\.exe$/i.test(path.basename(cmd.exe)))return false;
   try{fsApi.statSync(cmd.exe);return false;}catch(e){return e?.code==='ENOENT'||e?.code==='ENOTDIR';}
 }
 function planFor(p,env=process.env,fsApi=fs){
@@ -93,9 +94,10 @@ async function shellExecute(plan,run=ps.run){
   }catch(_){return {status:'uncertain'};}
 }
 const result=(status,error,fallback=false)=>({ok:status==='launched',status,error,fallback});
-function create({platform=process.platform,readRows=()=>ps.json(SCRIPT,{timeout:60000}),launch=shellExecute,env=process.env,fsApi=fs,logger=(level,status,nativeCode)=>diag.log(level,'programs:uninstall-result',{status,nativeCode})}={}){
+function create({platform=process.platform,readRows=()=>ps.json(SCRIPT,{timeout:60000}),launch=shellExecute,env=process.env,fsApi=fs,logger=(level,status,nativeCode)=>diag.log(level,'programs:uninstall-result',{status,nativeCode}),orphanOptions={}}={}){
   let last=[],busy=false;
   async function rows(){return (await readRows()).map(entry).filter(Boolean);}
+  const orphan=orphanEntry.create({platform,env,fsApi,readRows:rows,...orphanOptions});
   async function list(){
     const seen=new Set();last=[];for(const p of await rows()){const k=(p.name+'|'+p.version).toLowerCase();if(seen.has(k))continue;seen.add(k);last.push(p);}
     last.sort((a,b)=>a.name.localeCompare(b.name,'fr'));
@@ -110,11 +112,14 @@ function create({platform=process.platform,readRows=()=>ps.json(SCRIPT,{timeout:
     if(saved.protected)return done('protected','Programme protégé.');
     busy=true;
     try{
-      const matches=(await rows()).filter(x=>x.id===saved.id);
+      const all=await rows(),matches=all.filter(x=>x.id===saved.id);
       if(matches.length!==1)return done('changed','Entrée de désinstallation non confirmée. Utilise les Applications installées de Windows.',true);
       const p=matches[0];
       if(p.protected||['name','publisher','version','uninstall','location','windowsInstaller'].some(k=>p[k]!==saved[k]))return done('changed','L’entrée de désinstallation a changé. Actualise la liste ou utilise les Applications installées.',true);
-      if(missingExecutable(p,env,fsApi))return done('missing-exe','Le programme figure encore dans Windows, mais son désinstallateur est introuvable. Breathe ne retire ni l’entrée ni les fichiers. Tu peux réinstaller le programme depuis sa source officielle avant de le désinstaller, ou consulter les Applications installées.',true);
+      if(missingExecutable(p,env,fsApi)){
+        const repair=await orphan.inspect(p,all);
+        return {...done('missing-exe','Le programme figure encore dans Windows, mais son désinstallateur est introuvable. Breathe ne retire ni l’entrée ni les fichiers sans confirmation.',true),repair};
+      }
       const plan=planFor(p,env,fsApi);
       if(!plan)return done('unsafe','Breathe ne peut pas vérifier ce désinstallateur officiel. Ouvre les Applications installées de Windows.',true);
       const r=await launch(plan);
@@ -125,6 +130,8 @@ function create({platform=process.platform,readRows=()=>ps.json(SCRIPT,{timeout:
     }catch(_){return done('failed','Impossible de vérifier ou d’ouvrir le désinstallateur. Utilise les Applications installées.',true);}
     finally{busy=false;}
   }
-  return {list,uninstall};
+  async function exclusive(fn){if(busy)return {ok:false,status:'busy',error:'Une opération de programme est déjà en cours.'};busy=true;try{return await fn();}finally{busy=false;}}
+  return {list,uninstall,orphanRemove:token=>exclusive(()=>orphan.remove(token)),orphanBackups:()=>orphan.backups(),orphanBackupPath:id=>orphan.backupPath(id),
+    orphanPrepareRestore:id=>orphan.prepareRestore(id),orphanRestore:token=>exclusive(()=>orphan.restore(token))};
 }
 module.exports={...create(),create,splitCommand,planFor,shellExecute};

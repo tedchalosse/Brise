@@ -223,6 +223,11 @@ function registerIpc() {
 
   handle('programs:list', () => programs.list());
   handle('programs:uninstall', (e, id) => programs.uninstall(id));
+  handle('programs:orphan-remove', (e, token) => programs.orphanRemove(token));
+  handle('programs:orphan-backups', () => programs.orphanBackups());
+  handle('programs:orphan-open', (e, id) => {const file=programs.orphanBackupPath(id);if(!file)return {ok:false};try{shell.showItemInFolder(file);return {ok:true};}catch(_){return {ok:false};}});
+  handle('programs:orphan-prepare-restore', (e, id) => programs.orphanPrepareRestore(id));
+  handle('programs:orphan-restore', (e, token) => programs.orphanRestore(token));
   handle('programs:settings', async () => {
     if(process.platform!=='win32')return {ok:false,error:'Windows uniquement.'};
     try{await shell.openExternal('ms-settings:appsfeatures');return {ok:true};}

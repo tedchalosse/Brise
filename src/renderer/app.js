@@ -19,7 +19,7 @@ const S = {
   startup: null,
   msfs: null, msfsLoading: false, msfsFilter: 'issues', msfsBusy: '',
   files: null, filesScanning: false, filesProgress: '', filesDrives: null, fileSel: new Map(),
-  programs: null, ext: null, progFilter: 'big', progBusy: '', progPending: '', progSettingsAllowed: false,
+  programs: null, ext: null, progFilter: 'big', progBusy: '', progPending: '', progSettingsAllowed: false, orphanRequest:null, orphanRestore:null,
   update: null,
 };
 
@@ -96,7 +96,7 @@ function modal(html) {
   const first = m.querySelector('button.btn-main, button.btn-dark, button');
   if (first) first.focus();
 }
-function closeModal() { S.progPending=''; S.progSettingsAllowed=false; $('#modal').hidden = true; $('#modal').innerHTML = ''; }
+function closeModal() { S.progPending=''; S.progSettingsAllowed=false; S.orphanRequest=null; S.orphanRestore=null; $('#modal').hidden = true; $('#modal').innerHTML = ''; }
 
 // ---------- Calculs ----------
 function allCats() {
@@ -493,7 +493,7 @@ function renderFiles() {
 
 // ---------- Page Programmes ----------
 function renderPrograms() {
-  let h = `<div class="page">${updateBanner()}<div class="head"><div><div class="eyebrow">${S.programs ? plural(S.programs.length, 'programme installé', 'programmes installés') : 'Programmes'}</div><h1>Programmes et extensions</h1></div><div class="actions"><button type="button" class="btn verre" data-act="programs-reload">${svg('refresh', 'currentColor', 16)}Actualiser</button></div></div>`;
+  let h = `<div class="page">${updateBanner()}<div class="head"><div><div class="eyebrow">${S.programs ? plural(S.programs.length, 'programme installé', 'programmes installés') : 'Programmes'}</div><h1>Programmes et extensions</h1></div><div class="actions"><button type="button" class="btn verre" data-act="orphan-backups">Sauvegardes des entrées</button><button type="button" class="btn verre" data-act="programs-reload">${svg('refresh', 'currentColor', 16)}Actualiser</button></div></div>`;
   const list = S.programs;
   const removable = list ? list.filter((p) => !p.protected) : [];
   const total = removable.reduce((a, p) => a + (p.size || 0), 0);
@@ -713,7 +713,8 @@ document.addEventListener('click', async (e) => {
         modal(`<h2>Désinstallateur lancé</h2><p style="margin:0">Termine ou annule ses étapes dans Windows. Breathe n’a supprimé aucun programme lui-même. Reviens ensuite ici et actualise la liste.</p><div class="actions"><button class="btn btn-main" data-act="modal-close">Fermer</button></div>`);
       }else{
         S.progSettingsAllowed=r?.fallback===true;
-        modal(`<h2>Ouverture non confirmée</h2><p style="margin:0">${esc(r?.error||'Impossible de lancer le désinstallateur.')}</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Fermer</button>${S.progSettingsAllowed?'<button type="button" class="btn btn-main" data-act="uninstall-settings">Ouvrir les Applications installées</button>':''}</div>`);
+        S.orphanRequest=r?.repair?.token?r.repair:null;
+        modal(`<h2>Ouverture non confirmée</h2><p style="margin:0">${esc(r?.error||'Impossible de lancer le désinstallateur.')}</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Fermer</button>${S.orphanRequest?'<button type="button" class="btn btn-danger" data-act="orphan-confirm">Retirer l’entrée obsolète</button>':''}${S.progSettingsAllowed?'<button type="button" class="btn btn-main" data-act="uninstall-settings">Ouvrir les Applications installées</button>':''}</div>`);
       }
       break;
     }
@@ -722,6 +723,49 @@ document.addEventListener('click', async (e) => {
       S.progSettingsAllowed=false; t.disabled=true;
       try{const r=await api.programsSettings();if(r?.ok){closeModal();toast('Applications installées ouvertes dans Windows.');}else{t.disabled=false;S.progSettingsAllowed=true;toast(r?.error||'Ouverture impossible.');}}
       catch(_){t.disabled=false;S.progSettingsAllowed=true;toast('Ouvre Paramètres → Applications dans Windows.');}
+      break;
+    }
+    case 'orphan-confirm': {
+      const r=S.orphanRequest;if(!r||$('#modal').hidden||S.progBusy)break;
+      S.progSettingsAllowed=false;
+      modal(`<h2>Retirer l’entrée obsolète ?</h2><p><strong>${esc(r.name)} · ${esc(r.version)}</strong></p><p style="margin:0">Cette opération retire uniquement l’entrée de la liste des applications Windows, pas des fichiers ni un programme. Breathe crée et vérifie une sauvegarde .reg avant le retrait, puis vérifie de nouveau que l’application est absente.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Annuler</button><button type="button" class="btn btn-danger" data-act="orphan-remove">Sauvegarder et retirer l’entrée</button></div>`);
+      break;
+    }
+    case 'orphan-remove': {
+      const r=S.orphanRequest;if(!r||$('#modal').hidden||S.progBusy)break;
+      const token=r.token;closeModal();S.progBusy='repair';render();
+      let out;
+      try{out=await api.programsOrphanRemove(token);if(out?.ok)S.programs=await api.programsList();}
+      catch(_){out=out||{ok:false,error:'Retrait non confirmé. Vérifie la liste Windows et les sauvegardes.'};}
+      finally{S.progBusy='';render();}
+      modal(out?.ok?`<h2>Entrée obsolète retirée</h2><p style="margin:0">Aucun fichier supprimé. La sauvegarde vérifiée est disponible dans « Sauvegardes des entrées ». La restauration n’est autorisée que si aucune entrée correspondante n’existe.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Fermer</button><button type="button" class="btn btn-main" data-act="orphan-backup-open" data-id="${esc(out.backup.id)}">Afficher la sauvegarde</button></div>`:`<h2>Retrait non confirmé</h2><p style="margin:0">${esc(out?.error||'Vérification impossible.')}</p><div class="actions"><button type="button" class="btn btn-main" data-act="modal-close">Fermer</button></div>`);
+      break;
+    }
+    case 'orphan-backups': {
+      if(S.progBusy)break;closeModal();
+      let list;try{list=await api.programsOrphanBackups();}catch(_){list=null;}
+      modal(`<h2>Sauvegardes des entrées</h2><p style="margin:0">Les fichiers .reg sont conservés localement. Pour éviter tout écrasement, restaure via Breathe uniquement si l’entrée n’existe pas. Cela ne réinstalle pas le logiciel.</p>${Array.isArray(list)?(list.length?list.map(b=>`<div class="row"><div class="row-body"><b>${esc(b.name)}</b><div class="sub">${esc(b.version)} · ${esc(b.createdAt)}</div></div><button type="button" class="btn btn-sm btn-line" data-act="orphan-backup-open" data-id="${esc(b.id)}">Afficher .reg</button><button type="button" class="btn btn-sm btn-main" data-act="orphan-restore-prepare" data-id="${esc(b.id)}">Restaurer</button></div>`).join(''):'<p class="sub">Aucune sauvegarde vérifiée.</p>'):'<p class="sub">Sauvegardes indisponibles.</p>'}<div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Fermer</button></div>`);
+      break;
+    }
+    case 'orphan-backup-open': {
+      try {const r=await api.programsOrphanOpen(t.dataset.id);if(!r?.ok)toast('Sauvegarde introuvable ou non vérifiée.');}
+      catch(_){toast('Impossible d’afficher la sauvegarde.');}
+      break;
+    }
+    case 'orphan-restore-prepare': {
+      if(S.progBusy)break;
+      let r;try{r=await api.programsOrphanPrepareRestore(t.dataset.id);}catch(_){r={ok:false,error:'Restauration indisponible.'};}
+      if(!r?.ok){modal(`<h2>Restauration refusée</h2><p style="margin:0">${esc(r?.error||'État non confirmé.')}</p><div class="actions"><button type="button" class="btn btn-main" data-act="modal-close">Fermer</button></div>`);break;}
+      S.orphanRestore=r;
+      modal(`<h2>Restaurer l’entrée Windows ?</h2><p><b>${esc(r.name)} · ${esc(r.version)}</b></p><p style="margin:0">Cela rétablit uniquement l’entrée de liste, sans réinstaller le logiciel. Breathe refuse de remplacer une entrée présente ou un programme réinstallé.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Annuler</button><button type="button" class="btn btn-main" data-act="orphan-restore">Restaurer l’entrée</button></div>`);
+      break;
+    }
+    case 'orphan-restore': {
+      const r=S.orphanRestore;if(!r||$('#modal').hidden||S.progBusy)break;
+      closeModal();S.progBusy='restore';render();let out;
+      try{out=await api.programsOrphanRestore(r.token);if(out?.ok)S.programs=await api.programsList();}catch(_){out=out||{ok:false,error:'Restauration non confirmée.'};}
+      finally{S.progBusy='';render();}
+      modal(`<h2>${out?.ok?'Entrée restaurée':'Restauration non confirmée'}</h2><p style="margin:0">${esc(out?.message||out?.error||'Vérification impossible.')}</p><div class="actions"><button type="button" class="btn btn-main" data-act="modal-close">Fermer</button></div>`);
       break;
     }
     case 'ext-open': api.extOpen(t.dataset.browser, t.dataset.id); break;
