@@ -37,7 +37,7 @@ function candidate(p,env=process.env){
   const root=win.join(local,'Programs'),cmd=parseCommand(p.uninstall,env);
   if(!cmd)return null;
   const folder=win.dirname(cmd.exe),stem=win.basename(folder),app=appName(p);
-  if(!equal(win.dirname(folder),root)||!abs(folder)||shared.test(stem)||norm(stem).length<4||norm(stem)!==norm(app))return null;
+  if(!equal(win.dirname(folder),root)||!abs(folder)||shared.test(stem)||norm(stem).length<4||!equal(stem,app))return null;
   const filename=win.basename(cmd.exe),explicit=expandLocal(clean(p.location).replace(/^"([^"]+)"$/,'$1').replace(/\\+$/,''),env);
   const nsis=equal(filename,'Uninstall '+stem+'.exe')&&cmd.currentUser;
   // Empty InstallLocation allowed only for the unmistakable per-user NSIS pattern.

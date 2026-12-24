@@ -31,6 +31,7 @@ $folder=Join-Path $env:LOCALAPPDATA "Programs\$name"
 $neighborFolder=Join-Path $env:LOCALAPPDATA "Programs\$neighborName"
 if((Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $neighborFolder)){throw 'Fixture folders need to be absent'}
 $base='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+if(-not (Test-Path -LiteralPath $base)) { $p=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall'); $p.Dispose() }
 foreach($x in @(@{key=$orphanKey;name=$name;folder=$folder},@{key=$neighborKey;name=$neighborName;folder=$neighborFolder})){
  $k=Join-Path $base $x.key
  if(Test-Path -LiteralPath $k){throw 'Fixture key exists'}

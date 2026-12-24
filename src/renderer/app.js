@@ -19,7 +19,7 @@ const S = {
   startup: null,
   msfs: null, msfsLoading: false, msfsFilter: 'issues', msfsBusy: '',
   files: null, filesScanning: false, filesProgress: '', filesDrives: null, fileSel: new Map(),
-  programs: null, ext: null, progFilter: 'big', progBusy: '', progPending: '', progSettingsAllowed: false, orphanRequest:null, orphanRestore:null,
+  programs: null, ext: null, progFilter: 'big', progBusy: '', progPending: '', progSettingsAllowed: false, orphanRequest:null, orphanStage:'', orphanRestore:null,
   update: null,
 };
 
@@ -96,7 +96,7 @@ function modal(html) {
   const first = m.querySelector('button.btn-main, button.btn-dark, button');
   if (first) first.focus();
 }
-function closeModal() { S.progPending=''; S.progSettingsAllowed=false; S.orphanRequest=null; S.orphanRestore=null; $('#modal').hidden = true; $('#modal').innerHTML = ''; }
+function closeModal() { S.progPending=''; S.progSettingsAllowed=false; S.orphanRequest=null; S.orphanStage=''; S.orphanRestore=null; $('#modal').hidden = true; $('#modal').innerHTML = ''; }
 
 // ---------- Calculs ----------
 function allCats() {
@@ -713,7 +713,7 @@ document.addEventListener('click', async (e) => {
         modal(`<h2>Désinstallateur lancé</h2><p style="margin:0">Termine ou annule ses étapes dans Windows. Breathe n’a supprimé aucun programme lui-même. Reviens ensuite ici et actualise la liste.</p><div class="actions"><button class="btn btn-main" data-act="modal-close">Fermer</button></div>`);
       }else{
         S.progSettingsAllowed=r?.fallback===true;
-        S.orphanRequest=r?.repair?.token?r.repair:null;
+        S.orphanRequest=r?.repair?.token?r.repair:null; S.orphanStage=S.orphanRequest?'offer':'';
         modal(`<h2>Ouverture non confirmée</h2><p style="margin:0">${esc(r?.error||'Impossible de lancer le désinstallateur.')}</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Fermer</button>${S.orphanRequest?'<button type="button" class="btn btn-danger" data-act="orphan-confirm">Retirer l’entrée obsolète</button>':''}${S.progSettingsAllowed?'<button type="button" class="btn btn-main" data-act="uninstall-settings">Ouvrir les Applications installées</button>':''}</div>`);
       }
       break;
@@ -726,13 +726,13 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'orphan-confirm': {
-      const r=S.orphanRequest;if(!r||$('#modal').hidden||S.progBusy)break;
-      S.progSettingsAllowed=false;
+      const r=S.orphanRequest;if(!r||S.orphanStage!=='offer'||$('#modal').hidden||S.progBusy)break;
+      S.orphanStage='confirm'; S.progSettingsAllowed=false;
       modal(`<h2>Retirer l’entrée obsolète ?</h2><p><strong>${esc(r.name)}${r.version?' · '+esc(r.version):''}</strong></p><p style="margin:0">Cette opération retire uniquement l’entrée de la liste des applications Windows, pas des fichiers ni un programme. Breathe crée et vérifie une sauvegarde .reg avant le retrait, puis vérifie de nouveau que l’application est absente.</p><div class="actions"><button type="button" class="btn btn-line" data-act="modal-close">Annuler</button><button type="button" class="btn btn-danger" data-act="orphan-remove">Sauvegarder et retirer l’entrée</button></div>`);
       break;
     }
     case 'orphan-remove': {
-      const r=S.orphanRequest;if(!r||$('#modal').hidden||S.progBusy)break;
+      const r=S.orphanRequest;if(!r||S.orphanStage!=='confirm'||$('#modal').hidden||S.progBusy)break;
       const token=r.token;closeModal();S.progBusy='repair';render();
       let out;
       try{out=await api.programsOrphanRemove(token);if(out?.ok)S.programs=await api.programsList();}
