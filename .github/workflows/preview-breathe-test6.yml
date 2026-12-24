@@ -29,30 +29,7 @@ jobs:
         shell: pwsh
         run: |
           foreach ($id in @($env:BREATHE_ORPHAN_KEY,$env:BREATHE_NEIGHBOR_KEY)) {
-            if ($id -match '^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}
-        run: npx electron-builder --win --publish never
-      - name: Verify and record exact artifact
-        shell: pwsh
-        run: |
-          $v=node -p "require('./package.json').version"
-          if ($v -ne '1.2.0-test.6') { throw 'Unexpected version' }
-          $name="Breathe-Setup-$v.exe"
-          $file=Get-Item "dist/$name" -ErrorAction Stop
-          $sha512=[Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes($file.FullName)))
-          $sha256=(Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          @("version: $v",'files:',"  - url: $name","    sha512: $sha512","    size: $($file.Length)","path: $name","sha512: $sha512","releaseDate: '$([DateTime]::UtcNow.ToString('o'))'") | Set-Content dist/test.yml -Encoding utf8
-          @{"commit"=$env:GITHUB_SHA;"version"=$v;"name"=$name;"size"=$file.Length;"sha256"=$sha256;"sha512"=$sha512}|ConvertTo-Json|Set-Content dist/preview-manifest.json -Encoding utf8
-          Get-Content dist/preview-manifest.json
-          if (-not (Test-Path dist/win-unpacked/resources/app.asar)) { throw 'app.asar absent' }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Breathe-Test.6-preview
-          path: |
-            dist/Breathe-Setup-1.2.0-test.6.exe
-            dist/test.yml
-            dist/preview-manifest.json
-          retention-days: 14
-) {
+            if ($id -match '^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$') {
               $k="HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$id"
               if (Test-Path -LiteralPath $k) {
                 $p=Get-ItemProperty -LiteralPath $k
