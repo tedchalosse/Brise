@@ -1,0 +1,21 @@
+name: Publish approved Breathe Test.6 (exact validated artifact)
+on:
+  push:
+    branches: ['publish/breathe-test-6-approved']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'tedchalosse/Brise' && github.ref == 'refs/heads/publish/breathe-test-6-approved'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: breathe-test-release-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish only independently verified approved Test.6
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/publish-breathe-test6-approved.sh
