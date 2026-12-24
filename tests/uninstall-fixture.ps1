@@ -10,13 +10,13 @@ class QA {
   [STAThread] static void Main() {
     // Benign fixture: only writes a marker in its own CI directory; never uninstalls anything.
     File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"started.txt"),"Breathe fixture launched");
-    using(var form=new Form()) {
+    try { using(var form=new Form()) {
       form.Text="Breathe QA - harmless fixture";form.Width=420;form.Height=160;
       var timer=new System.Windows.Forms.Timer();timer.Interval=2500;
       timer.Tick+=(s,e)=>{timer.Stop();form.Close();};
       form.Shown+=(s,e)=>timer.Start();
       Application.Run(form);
-    }
+    } } catch(Exception) { System.Threading.Thread.Sleep(2500); }
   }
 }
 '@
